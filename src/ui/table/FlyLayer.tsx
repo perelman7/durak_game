@@ -1,10 +1,11 @@
-import { motion } from 'motion/react';
+import { useLayoutEffect, useRef } from 'react';
 import { cardId, type Card as CardT } from '../../game/cards';
 import type { PlayerId } from '../../game/types';
 import type { PlayerView } from '../../game/view';
 import { DECK, DISCARD, jitter, seatKey, type Anchors } from './anchors';
 import { CardFace } from './Card';
 import { CardBack } from './CardBack';
+import { center, fly } from './flight';
 
 interface Box {
   x: number;
@@ -20,12 +21,10 @@ export interface Ghost {
   from: Box;
   to: Box;
   delay: number;
-  duration: number;
   rotate: number;
-  fade: boolean;
 }
 
-/** Точка-цель размером с карту, центрированная на якоре. */
+/** Прямоугольник размером с карту (× scale), центрированный на якоре. */
 function centered(r: DOMRect, w: number, h: number, scale: number): Box {
   return { x: r.left + r.width / 2 - (w * scale) / 2, y: r.top + r.height / 2 - (h * scale) / 2, w: w * scale, h: h * scale };
 }
@@ -34,6 +33,7 @@ let seq = 0;
 /** Защита от мусора в view от ведущего: не больше стольких призраков за раз. */
 const MAX_GHOSTS = 80;
 const clampCount = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? Math.min(Math.max(0, Math.floor(n)), 12) : 0);
+const cardsOf = (cards: unknown, room: number): CardT[] => (Array.isArray(cards) ? cards.slice(0, Math.max(0, room)) : []);
 
 /**
  * Призраки для событий нового view. `rects` — позиции карт с прошлого кадра
@@ -45,7 +45,7 @@ export function ghostsFor(view: PlayerView, rects: Map<string, DOMRect>, anchors
   const deck = anchors.rect(DECK);
   const owner = new Map<string, PlayerId>();
   for (const e of view.events) {
-    if (e.type === 'attack' || e.type === 'transfer') e.cards.forEach((c) => owner.set(cardId(c), e.player));
+    if (e.type === 'attack' || e.type === 'transfer') cardsOf(e.cards, MAX_GHOSTS).forEach((c) => owner.set(cardId(c), e.player));
     if (e.type === 'defend') owner.set(cardId(e.defense), e.player);
   }
   const srcOf = (c: CardT): Box | null => {
@@ -56,46 +56,21 @@ export function ghostsFor(view: PlayerView, rects: Map<string, DOMRect>, anchors
 
   for (const e of view.events) {
     if (out.length >= MAX_GHOSTS) break;
-    if (e.type === 'bito') {
-      const dst = anchors.rect(DISCARD);
-      if (!dst) continue;
-      e.cards.forEach((c, i) => {
+    if (e.type === 'bito' || (e.type === 'taken' && e.player !== view.me)) {
+      const dstRect = anchors.rect(e.type === 'bito' ? DISCARD : seatKey(e.player));
+      if (!dstRect) continue;
+      const to = centered(dstRect, cardW, cardH, e.type === 'bito' ? 1 : 0.4);
+      cardsOf(e.cards, MAX_GHOSTS - out.length).forEach((c, i) => {
         const from = srcOf(c);
         if (!from) return;
-        out.push({
-          id: `g${seq++}`,
-          card: c,
-          from,
-          to: centered(dst, cardW, cardH, 1),
-          delay: i * 0.04,
-          duration: 0.5,
-          rotate: jitter(cardId(c)) * 30,
-          fade: true,
-        });
-      });
-    } else if (e.type === 'taken' && e.player !== view.me) {
-      const dst = anchors.rect(seatKey(e.player));
-      if (!dst) continue;
-      e.cards.forEach((c, i) => {
-        const from = srcOf(c);
-        if (!from) return;
-        out.push({
-          id: `g${seq++}`,
-          card: c,
-          from,
-          to: centered(dst, cardW, cardH, 0.4),
-          delay: i * 0.04,
-          duration: 0.5,
-          rotate: jitter(cardId(c)) * 20,
-          fade: true,
-        });
+        out.push({ id: `g${seq++}`, card: c, from, to, delay: i * 0.05, rotate: jitter(cardId(c)) * 25 });
       });
     } else if ((e.type === 'draw' || e.type === 'deal') && deck) {
       const counts: [PlayerId, number][] =
         e.type === 'draw'
           ? Object.entries(e.counts ?? {}).map(([p, n]) => [p, clampCount(n)] as [PlayerId, number])
           : opponents.map((p) => [p.id, Math.min(6, p.cardCount)] as [PlayerId, number]);
-      const step = e.type === 'deal' ? 0.05 : 0.08;
+      const step = e.type === 'deal' ? 0.07 : 0.1;
       let k = 0;
       // раздача — по кругу, добор — по игрокам
       const rounds = e.type === 'deal' ? 6 : 1;
@@ -116,9 +91,7 @@ export function ghostsFor(view: PlayerView, rects: Map<string, DOMRect>, anchors
               from: centered(deck, cardW, cardH, 1),
               to: centered(dst, cardW, cardH, 0.4),
               delay: k++ * step,
-              duration: 0.45,
               rotate: jitter(`${p}${k}`) * 15,
-              fade: true,
             });
           }
         }
@@ -128,26 +101,42 @@ export function ghostsFor(view: PlayerView, rects: Map<string, DOMRect>, anchors
   return out;
 }
 
+function GhostCard({ g, onDone }: { g: Ghost; onDone: (id: string) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  // элемент стоит в точке назначения в натуральную величину карты; летим из from
+  const w = g.from.w;
+  const h = g.from.h;
+  const dst = center({ left: g.to.x, top: g.to.y, width: g.to.w, height: g.to.h });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const src = center({ left: g.from.x, top: g.from.y, width: g.from.w, height: g.from.h });
+    const c = fly(el, {
+      dx: src.x - dst.x,
+      dy: src.y - dst.y,
+      delay: g.delay,
+      scaleFrom: 1,
+      scaleTo: g.to.w / w,
+      rotateTo: g.rotate,
+      fadeOut: true,
+      onDone: () => onDone(g.id),
+    });
+    return () => c.stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <div ref={ref} className="ghost" style={{ left: dst.x - w / 2, top: dst.y - h / 2, width: w, height: h }}>
+      {g.card ? <CardFace card={g.card} /> : <CardBack />}
+    </div>
+  );
+}
+
 export function FlyLayer({ ghosts, onDone }: { ghosts: Ghost[]; onDone: (id: string) => void }) {
   return (
     <div className="fly-layer" aria-hidden="true">
-      {ghosts.map((g) => {
-        const dx = g.to.x + g.to.w / 2 - (g.from.x + g.from.w / 2);
-        const dy = g.to.y + g.to.h / 2 - (g.from.y + g.from.h / 2);
-        return (
-          <motion.div
-            key={g.id}
-            className="ghost"
-            style={{ left: g.from.x, top: g.from.y, width: g.from.w, height: g.from.h }}
-            initial={{ x: 0, y: 0, rotate: 0, scale: 1, opacity: 1 }}
-            animate={{ x: dx, y: dy, rotate: g.rotate, scale: g.to.w / g.from.w, opacity: g.fade ? [1, 1, 0] : 1 }}
-            transition={{ duration: g.duration, delay: g.delay, ease: [0.4, 0, 0.2, 1] }}
-            onAnimationComplete={() => onDone(g.id)}
-          >
-            {g.card ? <CardFace card={g.card} /> : <CardBack />}
-          </motion.div>
-        );
-      })}
+      {ghosts.map((g) => (
+        <GhostCard key={g.id} g={g} onDone={onDone} />
+      ))}
     </div>
   );
 }

@@ -3,7 +3,8 @@ import { legalActionsFromView } from '../../game/legal';
 import type { Action } from '../../game/types';
 import type { PlayerView } from '../../game/view';
 
-export type ButtonKind = 'attack' | 'transfer' | 'take' | 'bito' | 'pass';
+/** Ход и подкидывание — перетаскиванием карты на стол, без кнопок. */
+export type ButtonKind = 'transfer' | 'take' | 'bito' | 'pass';
 
 export interface UiButton {
   kind: ButtonKind;
@@ -39,7 +40,7 @@ function nextActive(view: PlayerView): PlayerView['players'][number] | undefined
 }
 
 /** Можно ли выложить выбранные карты одной атакой. */
-function attackOk(view: PlayerView, sel: Card[]): boolean {
+export function attackOk(view: PlayerView, sel: Card[]): boolean {
   if (sel.length === 0) return false;
   const singles = legalSingles(view, 'attack');
   if (!sel.every((c) => singles.has(cardId(c)))) return false;
@@ -49,7 +50,7 @@ function attackOk(view: PlayerView, sel: Card[]): boolean {
   return true;
 }
 
-function transferOk(view: PlayerView, sel: Card[]): boolean {
+export function transferOk(view: PlayerView, sel: Card[]): boolean {
   if (sel.length === 0) return false;
   const singles = legalSingles(view, 'transfer');
   if (!sel.every((c) => singles.has(cardId(c)))) return false;
@@ -74,19 +75,13 @@ export function buttonsFor(view: PlayerView, selected: Card[]): UiButton[] {
     return out;
   }
 
-  if (attackOk(view, selected)) {
-    out.push({
-      kind: 'attack',
-      label: view.table.length === 0 ? 'Ходить' : 'Подкинуть',
-      action: { type: 'attack', cards: [...selected] },
-    });
-  }
   if (canPass) {
     const allBeaten = view.table.every((p) => p.defense !== null);
     if (view.me === view.attacker && allBeaten && !view.taking) {
       out.push({ kind: 'bito', label: 'Бито', action: { type: 'pass' } });
     } else if (view.taking || view.me !== view.attacker) {
-      out.push({ kind: 'pass', label: 'Пас', action: { type: 'pass' } });
+      // после «Беру» подкидывающий подтверждает, что больше не подкинет
+      out.push({ kind: 'pass', label: view.taking ? 'Пусть берёт' : 'Пас', action: { type: 'pass' } });
     }
   }
   return out;

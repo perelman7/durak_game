@@ -3,18 +3,19 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { cardId } from '../../game/cards';
 import type { ActionError } from '../../game/types';
 import type { RoomSession, RoomSnapshot } from '../../room/session';
-import { buttonsFor, playableCards, type UiButton } from './actions';
+import { attackOk, buttonsFor, playableCards, transferOk, type UiButton } from './actions';
 import { ActionBar } from './ActionBar';
 import { AnchorCtx, makeAnchors } from './anchors';
 import { DeckPile } from './DeckPile';
 import { Discard } from './Discard';
 import { FlyLayer, ghostsFor, type Ghost } from './FlyLayer';
-import { cardWidth, Hand, useDrawnCards } from './Hand';
+import { cardWidth, Hand, useDrawnCards, type Point } from './Hand';
 import { seatPositions } from './layout';
 import { Seat } from './Seat';
 import { TableArea } from './TableArea';
 import './table.css';
 import { TrumpReveal } from './TrumpReveal';
+import { FlightCtx, type FlightSources } from './useFlyIn';
 
 const ERRORS: Record<ActionError, string> = {
   'game-over': 'Партия окончена',
@@ -104,13 +105,73 @@ function TableInner({ session, snapshot }: { session: RoomSession; snapshot: Roo
     [selected, selectedCards, run, say],
   );
 
-  const attackBtn = buttons.find((b) => b.kind === 'attack');
+  const canAttack = !isDefender && attackOk(view, selectedCards);
+  // Тап по столу с выбранными картами — тоже ход (запасной путь к перетаскиванию).
   const onTable = useCallback(() => {
-    if (attackBtn) void run(attackBtn.action);
-  }, [attackBtn, run]);
+    if (canAttack) void run({ type: 'attack', cards: selectedCards });
+  }, [canAttack, selectedCards, run]);
+
+  // ---- позиции карт для полётов ----
+  const rectsRef = useRef(new Map<string, DOMRect>());
+  const liveRef = useRef(false);
+  const sources = useMemo<FlightSources>(
+    () => ({ prevRect: (id) => rectsRef.current.get(id) ?? null, live: () => liveRef.current }),
+    [],
+  );
+
+  // ---- перетаскивание ----
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [hoverPair, setHoverPair] = useState<number | null>(null);
+  const dropTarget = (p: Point): { pair: number | null; table: boolean } => {
+    const els = document.elementsFromPoint(p.x, p.y);
+    const pairEl = els.find((e) => e instanceof HTMLElement && e.dataset.pair !== undefined && e.dataset.open) as
+      | HTMLElement
+      | undefined;
+    const table = els.some((e) => e instanceof HTMLElement && (e.dataset.drop === 'table' || e.classList.contains('center')));
+    return { pair: pairEl ? Number(pairEl.dataset.pair) : null, table };
+  };
+  const onDragMove = useCallback(
+    (id: string, p: Point | null) => {
+      setDragId(p ? id : null);
+      const pair = p && isDefender && !view.taking ? dropTarget(p).pair : null;
+      setHoverPair((h) => (h === pair ? h : pair));
+    },
+    [isDefender, view.taking],
+  );
+  const onDrop = useCallback(
+    async (id: string, p: Point, rect: DOMRect): Promise<boolean> => {
+      setHoverPair(null);
+      const card = view.hand.find((c) => cardId(c) === id);
+      if (!card) return false;
+      const { pair, table } = dropTarget(p);
+      // перетащили выбранную карту — играем весь выбор, иначе только её
+      const group = selected.includes(id) ? selectedCards : [card];
+      let action: UiButton['action'] = null;
+      if (isDefender) {
+        if (pair !== null && !view.taking) action = { type: 'defend', attackIndex: pair, card };
+        else if (table && transferOk(view, group)) action = { type: 'transfer', cards: group };
+        else if (table && transferOk(view, [card])) action = { type: 'transfer', cards: [card] };
+        else if (table) say(view.taking ? 'Вы уже берёте' : 'Бросьте на карту, которую бьёте');
+      } else if (table || pair !== null) {
+        if (attackOk(view, group)) action = { type: 'attack', cards: group };
+        else if (attackOk(view, [card])) action = { type: 'attack', cards: [card] };
+        else say(view.table.length === 0 && view.me !== view.attacker ? 'Сейчас ходит другой игрок' : 'Эту карту сейчас не подкинуть');
+      }
+      if (!action) return false;
+      // карта полетит на стол из точки броска
+      rectsRef.current.set(id, rect);
+      const err = await session.act(action);
+      if (err) {
+        say(ERRORS[err] ?? 'Нельзя');
+        return false;
+      }
+      setSelected([]);
+      return true;
+    },
+    [view, selected, selectedCards, isDefender, session, say],
+  );
 
   // ---- анимации по событиям ----
-  const rectsRef = useRef(new Map<string, DOMRect>());
   const seenVersion = useRef<number | null>(null);
   const [ghosts, setGhosts] = useState<Ghost[]>([]);
   const vw = typeof window === 'undefined' ? 1024 : window.innerWidth;
@@ -132,8 +193,9 @@ function TableInner({ session, snapshot }: { session: RoomSession; snapshot: Roo
       rectsRef.current = m;
     };
     capture();
-    // Во время layout-анимаций позиции «в полёте» — перечитываем, когда карты лягут.
-    const t = setTimeout(capture, 600);
+    liveRef.current = true;
+    // Во время полётов позиции промежуточные — перечитываем, когда карты лягут.
+    const t = setTimeout(capture, 900);
     return () => clearTimeout(t);
   });
   const dropGhost = useCallback((id: string) => setGhosts((g) => g.filter((x) => x.id !== id)), []);
@@ -164,15 +226,20 @@ function TableInner({ session, snapshot }: { session: RoomSession; snapshot: Roo
     view.taking && id === view.defender ? 'беру' : view.passed.includes(id) && view.table.length > 0 ? 'пас' : null;
   const roleOf = (id: string) => (id === view.defender ? 'отбивается' : id === view.attacker ? 'ходит' : null);
 
+  const open = view.table.some((p) => p.defense === null);
   let status = '';
   if (meP?.out) status = 'Вы вышли из игры';
-  else if (view.crown === me) status = isDefender ? 'Отбивайтесь' : 'Ваш ход';
+  else if (isDefender && view.taking) status = 'Вы берёте — ждём, подкинут ли ещё';
+  else if (isDefender && open) status = 'Перетащите карту на ту, которую бьёте';
+  else if (!isDefender && view.taking && !view.passed.includes(me))
+    status = `${nameOf(view.defender)} берёт — подкиньте или нажмите «Пусть берёт»`;
+  else if (view.crown === me && view.table.length === 0) status = 'Ваш ход — перетащите карту на стол';
+  else if (view.crown === me) status = 'Подкиньте карту или завершите';
   else if (view.crown) status = `Ждём: ${nameOf(view.crown)}`;
-  if (!meP?.out && !isDefender && selected.length > 0 && !attackBtn) status = 'Эти карты сейчас не подкинуть';
-  if (isDefender && selected.length === 1 && view.table.some((p) => p.defense === null)) status = 'Нажмите на карту, которую бьёте';
 
   return (
     <AnchorCtx.Provider value={anchors}>
+      <FlightCtx.Provider value={sources}>
       <div className="table-root" ref={rootRef}>
         <div className="opponents">
           {view.players
@@ -201,8 +268,9 @@ function TableInner({ session, snapshot }: { session: RoomSession; snapshot: Roo
           <TableArea
             table={view.table}
             placedBy={placedBy}
-            targetable={isDefender && !view.taking}
-            canDrop={!!attackBtn}
+            targetable={isDefender && !view.taking && (dragId !== null || selected.length === 1)}
+            canDrop={canAttack || (dragId !== null && !isDefender && playable.has(dragId))}
+            hoverPair={hoverPair}
             onPair={onPair}
             onTable={onTable}
           />
@@ -234,6 +302,8 @@ function TableInner({ session, snapshot }: { session: RoomSession; snapshot: Roo
             playable={playable}
             fromDeck={fromDeck}
             onToggle={toggle}
+            onDragMove={onDragMove}
+            onDrop={onDrop}
           />
           <Seat
             id={me}
@@ -257,6 +327,7 @@ function TableInner({ session, snapshot }: { session: RoomSession; snapshot: Roo
           />
         )}
       </div>
+      </FlightCtx.Provider>
     </AnchorCtx.Provider>
   );
 }

@@ -3,10 +3,10 @@ import type { UiButton } from './actions';
 export function ActionBar({ buttons, status, onAction }: { buttons: UiButton[]; status: string; onAction: (b: UiButton) => void }) {
   return (
     <div className="action-bar">
-      {buttons.length === 0 ? (
-        <span className="status">{status}</span>
-      ) : (
-        buttons.map((b) => (
+      {status && <span className="status">{status}</span>}
+      {buttons.length > 0 && (
+        <div className="action-buttons">
+          {buttons.map((b) => (
           <button
             key={b.kind}
             className={'btn' + (b.kind === 'take' || b.kind === 'pass' ? '' : ' primary')}
@@ -14,7 +14,8 @@ export function ActionBar({ buttons, status, onAction }: { buttons: UiButton[]; 
           >
             {b.label}
           </button>
-        ))
+          ))}
+        </div>
       )}
     </div>
   );

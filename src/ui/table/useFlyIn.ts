@@ -1,41 +1,50 @@
-import { useAnimate, useReducedMotion } from 'motion/react';
-import { useContext, useLayoutEffect } from 'react';
-import { AnchorCtx } from './anchors';
+import { useReducedMotion } from 'motion/react';
+import { createContext, useLayoutEffect, useRef } from 'react';
+import { center, fly } from './flight';
 
-export interface FlyIn {
-  /** Ключ якоря, откуда прилетает элемент; null — без полёта. */
-  from: string | null;
+export interface FlySource {
+  rect: DOMRect;
   delay?: number;
+  /** Масштаб в начале; по умолчанию — по ширине исходного прямоугольника. */
   scale?: number;
-  /** Перевернуть рубашка → лицо по дороге. */
   flip?: boolean;
-  duration?: number;
 }
 
-/** Анимация появления элемента «из якоря» (место соперника, колода). Только при монтировании. */
-export function useFlyIn<T extends HTMLElement>({ from, delay = 0, scale = 0.6, flip = false, duration = 0.45 }: FlyIn) {
-  const [scope, animate] = useAnimate<T>();
-  const anchors = useContext(AnchorCtx);
-  const reduce = useReducedMotion();
+/** Откуда прилетают карты: позиции карт с прошлого кадра и признак «стол уже на экране». */
+export interface FlightSources {
+  prevRect(id: string): DOMRect | null;
+  live(): boolean;
+}
 
+export const FlightCtx = createContext<FlightSources>({ prevRect: () => null, live: () => false });
+
+/** Полёт элемента при монтировании из точки, которую вернёт `resolve` (вызывается до отрисовки). */
+export function useFlyIn<T extends HTMLElement>(resolve: () => FlySource | null) {
+  const ref = useRef<T>(null);
+  const reduce = useReducedMotion();
   useLayoutEffect(() => {
-    const el = scope.current;
-    if (!from || reduce || !el) return;
-    const src = anchors.rect(from);
+    const el = ref.current;
+    if (!el || reduce) return;
+    const src = resolve();
     if (!src) return;
     const dst = el.getBoundingClientRect();
-    const dx = src.left + src.width / 2 - (dst.left + dst.width / 2);
-    const dy = src.top + src.height / 2 - (dst.top + dst.height / 2);
-    const r0 = flip ? 180 : 0;
-    // ставим стартовую позицию до отрисовки, чтобы не мигнуть на месте
-    el.style.transform = `translate(${dx}px, ${dy}px) scale(${scale}) rotateY(${r0}deg)`;
-    animate(
-      el,
-      { x: [dx, 0], y: [dy, 0], scale: [scale, 1], rotateY: [r0, 0] },
-      { duration, delay, ease: [0.22, 1, 0.36, 1] },
-    );
+    if (dst.width === 0) return;
+    const a = center(src.rect);
+    const b = center(dst);
+    const c = fly(el, {
+      dx: a.x - b.x,
+      dy: a.y - b.y,
+      delay: src.delay,
+      scaleFrom: src.scale ?? src.rect.width / dst.width,
+      flip: src.flip,
+    });
+    return () => {
+      c.stop();
+      el.style.transform = '';
+      el.style.filter = '';
+    };
+    // только при монтировании
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  return scope;
+  return ref;
 }

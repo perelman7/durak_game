@@ -43,7 +43,20 @@
 }
 .fly-inner {
   transform-style: preserve-3d;
-  perspective: 800px;
+  will-change: transform;
+}
+.drag-layer {
+  touch-action: none;
+  cursor: grab;
+}
+.hand-card.dim .drag-layer {
+  cursor: default;
+}
+.hand-card.dragging .drag-layer {
+  cursor: grabbing;
+}
+.hand-card.dragging .card-side {
+  box-shadow: 0 18px 30px rgba(0, 0, 0, 0.5);
 }
 
 /* ---------- соперники ---------- */
@@ -259,6 +272,14 @@
 .pair.target {
   cursor: pointer;
 }
+.pair.hover .table-card:not(.defense) .card-side {
+  box-shadow:
+    0 0 0 4px #fff6d0,
+    0 0 22px 6px rgba(232, 194, 90, 0.85);
+}
+.pair.hover {
+  transform: scale(1.05);
+}
 .pair.target .table-card:not(.defense) .card-side {
   box-shadow:
     0 0 0 3px var(--gold),
@@ -297,11 +318,18 @@
 }
 .action-bar {
   display: flex;
-  gap: 10px;
+  flex-direction: column;
+  gap: 6px;
   min-height: 44px;
   align-items: center;
   justify-content: center;
+  text-align: center;
+}
+.action-buttons {
+  display: flex;
+  gap: 10px;
   flex-wrap: wrap;
+  justify-content: center;
 }
 .action-bar .status {
   color: var(--ink-dim);
@@ -364,7 +392,7 @@
   position: fixed;
   border-radius: 6px;
   overflow: hidden;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  will-change: transform, opacity;
 }
 .ghost .card-img,
 .ghost .card-back-svg {

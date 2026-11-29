@@ -1,38 +1,45 @@
 import { motion } from 'motion/react';
+import { useContext } from 'react';
 import { cardId, type Card as CardT } from '../../game/cards';
 import type { TablePair } from '../../game/types';
-import { jitter, seatKey } from './anchors';
+import { AnchorCtx, jitter, seatKey } from './anchors';
 import { Card } from './Card';
-import { useFlyIn } from './useFlyIn';
-
-const SPRING = { type: 'spring', duration: 0.35, bounce: 0.2 } as const;
+import { FlightCtx, useFlyIn } from './useFlyIn';
 
 interface Props {
   table: TablePair[];
-  /** cardId → игрок-соперник, который только что положил карту (прилетает от его места). */
+  /** cardId → соперник, который только что положил карту (прилетает от его места). */
   placedBy: Map<string, string>;
-  /** Индексы неотбитых карт, по которым сейчас можно кликнуть для защиты. */
+  /** Неотбитые карты подсвечены как цели защиты. */
   targetable: boolean;
+  /** Сюда сейчас можно бросить карту (подкинуть/перевести). */
   canDrop: boolean;
+  /** Индекс пары под перетаскиваемой картой. */
+  hoverPair: number | null;
   onPair: (index: number) => void;
   onTable: () => void;
 }
 
-export function TableArea({ table, placedBy, targetable, canDrop, onPair, onTable }: Props) {
+export function TableArea({ table, placedBy, targetable, canDrop, hoverPair, onPair, onTable }: Props) {
   return (
     <div
       className={'table-area' + (canDrop ? ' droppable' : '')}
       onClick={onTable}
       data-testid="table-area"
+      data-drop="table"
       aria-label="Стол"
     >
-      {table.length === 0 && <div className="table-empty">{canDrop ? 'Выберите карты и нажмите сюда' : ''}</div>}
+      {table.length === 0 && <div className="table-empty">{canDrop ? 'Бросьте карту сюда' : ''}</div>}
       {table.map((p, i) => {
         const open = p.defense === null;
         return (
-          <div
+          <motion.div
+            layout="position"
             key={cardId(p.attack)}
-            className={'pair' + (open && targetable ? ' target' : '')}
+            className={'pair' + (open && targetable ? ' target' : '') + (hoverPair === i ? ' hover' : '')}
+            data-pair={i}
+            data-open={open ? '1' : undefined}
+            transition={{ type: 'spring', stiffness: 300, damping: 30 }}
             onClick={(e) => {
               if (open && targetable) {
                 e.stopPropagation();
@@ -49,7 +56,7 @@ export function TableArea({ table, placedBy, targetable, canDrop, onPair, onTabl
                 defense
               />
             )}
-          </div>
+          </motion.div>
         );
       })}
     </div>
@@ -58,18 +65,21 @@ export function TableArea({ table, placedBy, targetable, canDrop, onPair, onTabl
 
 function TableCard({ card, from, rotate, defense }: { card: CardT; from: string | null; rotate: number; defense?: boolean }) {
   const id = cardId(card);
-  const inner = useFlyIn<HTMLDivElement>({ from: from ? seatKey(from) : null, scale: 0.6, flip: true });
+  const anchors = useContext(AnchorCtx);
+  const sources = useContext(FlightCtx);
+  // Моя карта летит оттуда, где была (рука или точка броска); карта соперника — от его места рубашкой вверх.
+  const inner = useFlyIn<HTMLDivElement>(() => {
+    if (!sources.live()) return null;
+    const prev = sources.prevRect(id);
+    if (prev) return { rect: prev };
+    const seat = from ? anchors.rect(seatKey(from)) : null;
+    return seat ? { rect: seat, scale: 0.45, flip: true } : null;
+  });
   return (
-    <motion.div
-      layoutId={id}
-      className={'table-card' + (defense ? ' defense' : '')}
-      initial={false}
-      animate={{ rotate }}
-      transition={SPRING}
-    >
+    <div className={'table-card' + (defense ? ' defense' : '')} style={{ transform: `rotate(${rotate}deg)` }}>
       <div ref={inner} className="fly-inner">
         <Card card={card} />
       </div>
-    </motion.div>
+    </div>
   );
 }

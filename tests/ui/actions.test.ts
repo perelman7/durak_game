@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cardId } from '../../src/game/cards';
 import { legalActionsFromView } from '../../src/game/legal';
 import { viewFor } from '../../src/game/view';
-import { buttonsFor, playableCards } from '../../src/ui/table/actions';
+import { attackOk, buttonsFor, playableCards } from '../../src/ui/table/actions';
 import { card, stateFrom, type StateSpec } from '../game/helpers';
 
 const kinds = (spec: StateSpec, me: string, selected: string[] = []) =>
@@ -30,10 +30,10 @@ describe('buttonsFor', () => {
     expect(b.some((x) => x.kind === 'take')).toBe(false);
   });
 
-  it('third player while defender is taking gets «Пас»', () => {
+  it('third player while defender is taking confirms with «Пусть берёт»', () => {
     const b = kinds({ ...base, table: [['7D', null]], taking: true }, 'c');
     const pass = b.find((x) => x.kind === 'pass');
-    expect(pass?.label).toBe('Пас');
+    expect(pass?.label).toBe('Пусть берёт');
     expect(pass?.action).toEqual({ type: 'pass' });
   });
 
@@ -51,15 +51,30 @@ describe('buttonsFor', () => {
     expect(b.some((x) => x.kind === 'transfer')).toBe(false);
   });
 
-  it('attacker with selected cards gets attack button', () => {
-    const b = kinds(base, 'a', ['7H']);
-    const at = b.find((x) => x.kind === 'attack');
-    expect(at?.action).toEqual({ type: 'attack', cards: [card('7H')] });
+  it('non-main thrower while not taking gets «Пас»', () => {
+    const b = kinds({ ...base, table: [['7D', '8D']] }, 'c');
+    expect(b.find((x) => x.kind === 'pass')?.label).toBe('Пас');
   });
 
-  it('attack with mixed ranks on empty table is not offered', () => {
-    const b = kinds(base, 'a', ['7H', '9C']);
-    expect(b.some((x) => x.kind === 'attack')).toBe(false);
+  it('no attack buttons: moves are made by dragging', () => {
+    const b = kinds(base, 'a', ['7H']);
+    expect(b).toEqual([]);
+  });
+});
+
+describe('attackOk', () => {
+  const v = (spec: StateSpec, me: string) => viewFor(stateFrom(spec), me);
+  it('attacker may lead with one card', () => {
+    expect(attackOk(v(base, 'a'), [card('7H')])).toBe(true);
+  });
+  it('mixed ranks on empty table are rejected', () => {
+    expect(attackOk(v(base, 'a'), [card('7H'), card('9C')])).toBe(false);
+  });
+  it('non-attacker cannot lead', () => {
+    expect(attackOk(v(base, 'c'), [card('9H')])).toBe(false);
+  });
+  it('thrower may add a matching rank', () => {
+    expect(attackOk(v({ ...base, table: [['9D', '10D']] }, 'c'), [card('9H')])).toBe(true);
   });
 });
 
