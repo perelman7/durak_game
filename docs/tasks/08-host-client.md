@@ -28,7 +28,7 @@ export type HostMsg =
   | { t: 'denied'; reason: 'full' | 'started' | 'bad-token' }
   | { t: 'commit-req'; game: number }
   | { t: 'reveal-req'; game: number; commits: Record<PlayerId, string> }
-  | { t: 'view'; view: PlayerView }
+  | { t: 'view'; view: PlayerView; aid?: string }   // aid — только автору действия
   | { t: 'reject'; aid: string; error: ActionError }
   | { t: 'audit'; audit: DealAudit };
 // storage.ts — обёртки localStorage с try/catch; в тестах принимают объект Storage
@@ -95,11 +95,11 @@ export function createClient(opts: { channel: ReliableChannel; roomId: string; m
 - **Аудит.** На `audit` → `auditDeal` со стартовой рукой (первый `view` партии) → `snapshot.audit`.
 - **Ведущий в сети.** `hostOnline` — по `channel.onStatus` пира ведущего.
 
-- [ ] **Шаг 1: харнесс.** `tests/room/harness.ts`:
+- [x] **Шаг 1: харнесс.** `tests/room/harness.ts`:
   - `makeRoom(n, config)` создаёт `MemoryNetwork`, ведущего и `n-1` клиентов на `ReliableChannel` с fake `Storage` (Map);
   - `settle()` прокручивает фейковые таймеры и микрозадачи до тишины;
   - `playToEnd(sessions)` — боты ходят по `legalActionsFromView(snapshot.view)` из [задачи 05](05-engine-transfer-view.md).
-- [ ] **Шаг 2: тесты (упадут).**
+- [x] **Шаг 2: тесты (упадут).**
   - `lobby join`: ведущий и 2 клиента. У всех в `lobby.players` 3 имени в порядке входа, все `online`.
   - `denied when full`: `maxPlayers: 2`, третий получает `denied: 'full'`.
   - `denied when started`: после старта новый игрок получает `denied: 'started'`.
@@ -110,7 +110,7 @@ export function createClient(opts: { channel: ReliableChannel; roomId: string; m
   - `host restores snapshot` (Зона внимания #3): закрыть ведущего посреди партии, поднять `createHost` с `restore: loadHostSnapshot(...)` → клиенты получают тот же `version`, игра продолжается до конца.
   - `bad reveal ignored`: клиент шлёт reveal, не совпадающий с commit → фаза остаётся `dealing`, `view` не появляется.
   - `next game attacks fool`: после `finished` вызвать `nextGame` → `defender` новой партии равен прошлому `fool`, `firstMove === null`.
-- [ ] **Шаг 3:** `npx vitest run tests/room` — FAIL.
-- [ ] **Шаг 4:** реализовать `protocol`, `storage`, `host`, `client`.
-- [ ] **Шаг 5:** `npm test` — весь набор PASS.
-- [ ] **Шаг 6:** коммит `feat(room): host/client sessions with fair deal and reconnect`.
+- [x] **Шаг 3:** `npx vitest run tests/room` — FAIL.
+- [x] **Шаг 4:** реализовать `protocol`, `storage`, `host`, `client`.
+- [x] **Шаг 5:** `npm test` — весь набор PASS.
+- [x] **Шаг 6:** коммит `feat(room): host/client sessions with fair deal and reconnect`.
