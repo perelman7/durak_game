@@ -66,7 +66,7 @@ export function connectRoom(roomId: string, mode: NetMode): Promise<HybridTransp
 - **Приём.** Сообщения принимаются с обоих транспортов, дубли снимает надёжный канал.
 - **События пира.** `join` — один раз, когда путь впервые стал не `null`. `leave` — когда пир пропал из обоих транспортов.
 
-- [ ] **Шаг 1: тесты (упадут).** `vi.useFakeTimers()`; direct и relay — два отдельных `MemoryNetwork`.
+- [x] **Шаг 1: тесты (упадут).** `vi.useFakeTimers()`; direct и relay — два отдельных `MemoryNetwork`.
   - `uses direct when available`: пир есть в обоих транспортах → `pathOf === 'direct'`, отправка идёт только через direct.
   - `falls back to relay after 6s`:
     - пир есть только в relay → в 5,9 с `pathOf === null`;
@@ -78,12 +78,12 @@ export function connectRoom(roomId: string, mode: NetMode): Promise<HybridTransp
     - адресное сообщение доходит только адресату;
     - событие с мусорным `content` игнорируется;
     - событие, зашифрованное ключом другой комнаты, игнорируется.
-- [ ] **Шаг 2:** `npx vitest run tests/net` — FAIL.
-- [ ] **Шаг 3:** реализовать все транспорты и `connect.ts`.
-- [ ] **Шаг 4:** `npx vitest run tests/net && npm run typecheck` — PASS.
-- [ ] **Шаг 5: ручной смоук A и B.** Временная страница `?debug=net` в `App.tsx` выводит `selfId`, список пиров и их путь. Открыть её в двух вкладках встроенного браузера:
+- [x] **Шаг 2:** `npx vitest run tests/net` — FAIL.
+- [x] **Шаг 3:** реализовать все транспорты и `connect.ts`.
+- [x] **Шаг 4:** `npx vitest run tests/net && npm run typecheck` — PASS.
+- [x] **Шаг 5: ручной смоук A и B.** Временная страница `?debug=net` в `App.tsx` выводит `selfId`, список пиров и их путь. Открыть её в двух вкладках встроенного браузера:
   - без параметра пиры видят друг друга;
   - с `?net=relay` пиры видят друг друга, путь `relay`.
 
   Записать результат в отчёт. Если публичные реле недоступны — сказать прямо.
-- [ ] **Шаг 6:** коммит `feat(net): trystero, nostr relay and hybrid transports`.
+- [x] **Шаг 6:** коммит `feat(net): trystero, nostr relay and hybrid transports`.
