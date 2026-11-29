@@ -6,6 +6,8 @@
 
 Итоговый адрес: `https://<логин>.github.io/<репозиторий>/`, ссылка на комнату — `https://<логин>.github.io/<репозиторий>/#room=<ID>`.
 
+**Для этого проекта:** репозиторий https://github.com/perelman7/durak_game (уже связан, `main` → `origin/main`), сайт https://perelman7.github.io/durak_game/. Из §5 остаются только шаги 2–4. Исполняемая задача — [tasks/13-deploy.md](tasks/13-deploy.md).
+
 ---
 
 ## 1. Требования
