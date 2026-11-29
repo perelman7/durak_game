@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { finalizeEvent, generateSecretKey } from 'nostr-tools/pure';
-import { deriveKey, encrypt, toB64, utf8 } from '../../src/net/crypto';
+import { deriveKey, encrypt, sha256, toB64, toHex, utf8 } from '../../src/net/crypto';
 import { createNostrTransport, NOSTR_KIND, roomTopic, type RelayPool } from '../../src/net/nostrTransport';
 import type { Transport } from '../../src/net/transport';
 
@@ -123,5 +123,30 @@ describe('nostr transport', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('topic is slow-derived, not a plain hash of room id', async () => {
+    const topic = await roomTopic(ROOM);
+    expect(topic).toMatch(/^[0-9a-f]{32}$/);
+    expect(topic).not.toBe(toHex(await sha256(utf8('durak-p2p-v1:' + ROOM))).slice(0, 32));
+    expect(await roomTopic('zzzz-zzzz-zz')).not.toBe(topic);
+  });
+
+  it('drops replayed event ids', async () => {
+    const pool = new FakePool();
+    const key = await deriveKey(ROOM);
+    const a = createNostrTransport({ roomId: ROOM, selfId: 'a', key, pool });
+    const b = createNostrTransport({ roomId: ROOM, selfId: 'b', key, pool });
+    open.push(a, b);
+    await vi.waitFor(() => expect(b.peers()).toEqual(['a']));
+    const got: string[] = [];
+    b.onMessage((_f, d) => got.push(text(d)));
+    a.send('b', utf8('once'));
+    await vi.waitFor(() => expect(got).toEqual(['once']));
+    const ev = pool.published.at(-1)!;
+    expect(ev.id).toBeTruthy();
+    pool.publish([], ev);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(got).toEqual(['once']);
   });
 });

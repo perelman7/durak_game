@@ -47,11 +47,11 @@ export function connectRoom(roomId: string, mode: NetMode): Promise<HybridTransp
 
 **Транспорт B (Nostr):**
 - **Событие.**
-  - `kind = NOSTR_KIND`, тег `['t', topic]`, где `topic = toHex(sha256(utf8('durak-p2p-v1:' + roomId))).slice(0, 32)`.
+  - `kind = NOSTR_KIND`, тег `['t', topic]`, где `topic = deriveTopic(roomId)` — PBKDF2-SHA256, 100 000 итераций, соль `'durak-p2p-v1:topic'`, 128 бит в hex (не быстрый хеш: тег публичен, по нему нельзя перебирать ID).
   - `content = toB64(encrypt(key, utf8(JSON {from, to: peerId | '*', d: base64})))`.
   - Подпись — разовым ключом сессии: `generateSecretKey` + `finalizeEvent`.
 - **Подписка.** `{ kinds: [NOSTR_KIND], '#t': [topic], since: now - 10 }`.
-- **Фильтрация входящих.** Пропускать: события, которые не удалось расшифровать; свои; адресованные не мне и не `'*'`.
+- **Фильтрация входящих.** Пропускать: события, которые не удалось расшифровать; свои; адресованные не мне и не `'*'`; повторы по `id` события (окно последних 2000, вытеснение старейших).
 - **Присутствие.**
   - `'*'`-ping каждые 3 с.
   - `join` — на первое сообщение от нового `from`.

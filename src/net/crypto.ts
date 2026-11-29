@@ -53,6 +53,21 @@ export async function deriveKey(roomId: string): Promise<CryptoKey> {
   );
 }
 
+/**
+ * Публичный идентификатор комнаты (например, тег топика в Nostr). Та же стоимость PBKDF2,
+ * что у ключа, но другая соль: по топику нельзя быстро перебрать ID комнаты,
+ * и он не совпадает с материалом ключа.
+ */
+export async function deriveTopic(roomId: string): Promise<string> {
+  const base = await subtle().importKey('raw', buf(utf8(roomId)), 'PBKDF2', false, ['deriveBits']);
+  const bits = await subtle().deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt: buf(utf8(SALT + ':topic')), iterations: ITERATIONS },
+    base,
+    128,
+  );
+  return toHex(new Uint8Array(bits));
+}
+
 export async function encrypt(key: CryptoKey, data: Uint8Array): Promise<Uint8Array> {
   const iv = globalThis.crypto.getRandomValues(new Uint8Array(IV_LEN));
   const ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv }, key, buf(data)));

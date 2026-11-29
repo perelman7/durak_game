@@ -1,6 +1,6 @@
 import { SimplePool } from 'nostr-tools/pool';
 import { finalizeEvent, generateSecretKey } from 'nostr-tools/pure';
-import { decrypt, encrypt, fromB64, sha256, toB64, toHex, utf8 } from './crypto';
+import { decrypt, deriveTopic, encrypt, fromB64, toB64, utf8 } from './crypto';
 import type { PeerId, Transport } from './transport';
 
 /** Ephemeral-диапазон (20000–29999): реле пересылают, но не хранят. */
@@ -20,8 +20,11 @@ const PING_MS = 3000;
 const LEAVE_MS = 12_000;
 const SWEEP_MS = 1000;
 
-export async function roomTopic(roomId: string): Promise<string> {
-  return toHex(await sha256(utf8('durak-p2p-v1:' + roomId))).slice(0, 32);
+const SEEN_MAX = 2000;
+
+/** Тег топика публичен, поэтому он выводится через PBKDF2, а не быстрым хешем ID. */
+export function roomTopic(roomId: string): Promise<string> {
+  return deriveTopic(roomId);
 }
 
 interface Envelope {
@@ -82,6 +85,8 @@ export function createNostrTransport(opts: {
     for (const cb of [...peerCbs]) cb(peer, ev);
   };
 
+  const ping = () => void publish({ from: selfId, to: '*' }).catch(() => {});
+
   async function publish(env: Envelope): Promise<void> {
     const topic = await topicP;
     const content = toB64(await encrypt(key, utf8(JSON.stringify(env))));
@@ -98,7 +103,8 @@ export function createNostrTransport(opts: {
     if (ev.id) {
       if (seenEvents.has(ev.id)) return;
       seenEvents.add(ev.id);
-      if (seenEvents.size > 2000) seenEvents.clear();
+      // Вытесняем самые старые id, а не очищаем всё: иначе свежие события можно повторить.
+      if (seenEvents.size > SEEN_MAX) seenEvents.delete(seenEvents.values().next().value!);
     }
     let env: Envelope | undefined;
     try {
@@ -111,7 +117,10 @@ export function createNostrTransport(opts: {
 
     const known = lastSeen.has(env.from);
     lastSeen.set(env.from, Date.now());
-    if (!known) emitPeer(env.from, 'join');
+    if (!known) {
+      emitPeer(env.from, 'join');
+      ping(); // новичок, подписавшийся позже наших пингов, увидит нас сразу, а не через PING_MS
+    }
 
     if (env.d !== undefined && env.to === selfId) {
       let data: Uint8Array;
@@ -124,7 +133,6 @@ export function createNostrTransport(opts: {
     }
   }
 
-  const ping = () => void publish({ from: selfId, to: '*' }).catch(() => {});
 
   void topicP.then((topic) => {
     if (closed) return;
