@@ -62,4 +62,4 @@ export class ReliableChannel {
 - [x] **Шаг 2:** `npx vitest run tests/net/reliable.test.ts` — FAIL.
 - [x] **Шаг 3:** реализовать `MemoryNetwork` и `ReliableChannel`.
 - [x] **Шаг 4:** тот же запуск — PASS.
-- [ ] **Шаг 5:** коммит `feat(net): reliable channel over lossy transport`.
+- [x] **Шаг 5:** коммит `feat(net): reliable channel over lossy transport`.
