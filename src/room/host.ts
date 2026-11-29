@@ -34,6 +34,8 @@ export interface HostOptions {
 const PLAYER_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const HASH_RE = /^[0-9a-f]{64}$/i;
 const PATH_POLL_MS = 1000;
+/** Сколько игрок лобби должен быть не в сети, чтобы новичок мог занять его место. */
+export const LOBBY_SEAT_GRACE_MS = 30_000;
 
 const validPlayerId = (p: unknown): p is PlayerId =>
   typeof p === 'string' && PLAYER_ID_RE.test(p) && !(p in Object.prototype);
@@ -62,6 +64,8 @@ export function createHost(opts: HostOptions): RoomSession {
 
   const peerOf = new Map<PlayerId, PeerId>();
   const playerOf = new Map<PeerId, PlayerId>();
+  /** Когда игрока последний раз видели в сети; при старте/восстановлении — сейчас (даём время вернуться). */
+  const lastOnline = new Map<PlayerId, number>();
   let myInitialHand: Card[] | null = null;
   let seeding = false;
   let closed = false;
@@ -100,6 +104,7 @@ export function createHost(opts: HostOptions): RoomSession {
       if (p.id === me) return { ...p, online: true, path: 'self' };
       const peer = peerOf.get(p.id);
       const online = peer !== undefined && channel.isOnline(peer);
+      if (online || !lastOnline.has(p.id)) lastOnline.set(p.id, Date.now());
       const path: PathKind = online ? (pathOf?.(peer!) ?? 'direct') : null;
       return { ...p, online, path };
     });
@@ -130,16 +135,24 @@ export function createHost(opts: HostOptions): RoomSession {
     playerOf.set(peer, pid);
   }
 
-  /** Только в лобби: убрать отключившихся — они не держат место и не блокируют раздачу. */
-  function evictOffline(): boolean {
+  /**
+   * Только в лобби: убрать игроков, которых нет в сети дольше `minOfflineMs`, — они не держат место
+   * и не блокируют раздачу. Новичок вызывает с порогом (короткий обрыв или перезапуск ведущего
+   * не стоит места), ведущий при «Начать» — без порога.
+   */
+  function evictOffline(minOfflineMs: number): boolean {
     if (lobby.phase !== 'lobby') return false;
-    const gone = livePlayers().filter((p) => !p.online).map((p) => p.id);
+    const now = Date.now();
+    const gone = livePlayers()
+      .filter((p) => !p.online && now - (lastOnline.get(p.id) ?? now) >= minOfflineMs)
+      .map((p) => p.id);
     if (gone.length === 0) return false;
     for (const pid of gone) {
       delete tokens[pid];
       const peer = peerOf.get(pid);
       if (peer !== undefined) playerOf.delete(peer);
       peerOf.delete(pid);
+      lastOnline.delete(pid);
     }
     lobby = { ...lobby, players: lobby.players.filter((p) => !gone.includes(p.id)) };
     return true;
@@ -324,7 +337,7 @@ export function createHost(opts: HostOptions): RoomSession {
       send(from, { t: 'denied', reason: 'started' });
       return;
     }
-    if (lobby.players.length >= config.maxPlayers && evictOffline()) refreshLobby(true);
+    if (lobby.players.length >= config.maxPlayers && evictOffline(LOBBY_SEAT_GRACE_MS)) refreshLobby(true);
     if (lobby.players.length >= config.maxPlayers) {
       send(from, { t: 'denied', reason: 'full' });
       return;
@@ -401,7 +414,7 @@ export function createHost(opts: HostOptions): RoomSession {
     startGame() {
       if (closed || lobby.phase !== 'lobby') return;
       if (livePlayers().filter((p) => p.online).length < 2) return;
-      evictOffline();
+      evictOffline(0);
       startDeal();
     },
     nextGame() {

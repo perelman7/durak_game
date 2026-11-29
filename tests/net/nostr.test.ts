@@ -96,7 +96,8 @@ describe('nostr transport', () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
     const tick = async (ms: number) => {
       vi.advanceTimersByTime(ms);
-      await new Promise((r) => setTimeout(r, 30));
+      // с запасом: при параллельном прогоне Web Crypto бывает медленнее
+      await new Promise((r) => setTimeout(r, 100));
     };
     try {
       const pool = new FakePool();

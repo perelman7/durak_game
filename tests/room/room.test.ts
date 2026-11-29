@@ -6,7 +6,7 @@ import { createGame } from '../../src/game/setup';
 import { viewFor } from '../../src/game/view';
 import { combineSeed, commitOf, newSecret } from '../../src/room/fairness';
 import { createClient } from '../../src/room/client';
-import type { HostSnapshot } from '../../src/room/host';
+import { LOBBY_SEAT_GRACE_MS, type HostSnapshot } from '../../src/room/host';
 import { createIdentity } from '../../src/room/storage';
 import { stateFrom } from '../game/helpers';
 import { makeRoom, MemoryStorage, playSteps, playToEnd, ROOM, useRoomTimers, type Room } from './harness';
@@ -62,11 +62,35 @@ describe('room host/client', () => {
     expect(room.host.session.getSnapshot().lobby!.players).toHaveLength(2);
   });
 
-  it('offline lobby player frees the seat', async () => {
+  it('briefly offline lobby player keeps the seat', async () => {
     room = makeRoom(2, { deckSize: 36, maxPlayers: 2, mode: 'podkidnoy' });
     await room.settle();
     room.clients[0]!.session.close();
-    await vi.advanceTimersByTimeAsync(7000);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await room.settle();
+    const late = room.addClient('Late');
+    await room.settle();
+    expect(late.session.getSnapshot().denied).toBe('full');
+    expect(room.host.session.getSnapshot().lobby!.players.map((p) => p.name)).toEqual(['Host', 'P1']);
+  });
+
+  it('restored host keeps offline lobby seats for the grace period', async () => {
+    room = makeRoom(2, { deckSize: 36, maxPlayers: 2, mode: 'podkidnoy' });
+    await room.settle();
+    room.clients[0]!.session.close();
+    await vi.advanceTimersByTimeAsync(LOBBY_SEAT_GRACE_MS + 5000);
+    room.restartHost();
+    await room.settle();
+    const late = room.addClient('Late');
+    await room.settle();
+    expect(late.session.getSnapshot().denied).toBe('full');
+  });
+
+  it('long offline lobby player frees the seat', async () => {
+    room = makeRoom(2, { deckSize: 36, maxPlayers: 2, mode: 'podkidnoy' });
+    await room.settle();
+    room.clients[0]!.session.close();
+    await vi.advanceTimersByTimeAsync(LOBBY_SEAT_GRACE_MS + 5000);
     await room.settle();
     const late = room.addClient('Late');
     await room.settle();
