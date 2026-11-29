@@ -10,6 +10,8 @@ import { Denied } from './screens/Denied';
 import { Home } from './screens/Home';
 import { Lobby } from './screens/Lobby';
 import { NameEntry } from './screens/NameEntry';
+import { GameOver } from './table/GameOver';
+import { Table } from './table/Table';
 import './theme.css';
 import { useRoom } from './useRoom';
 
@@ -78,6 +80,14 @@ function Rooms({ boot }: { boot: Boot }) {
 
   if (roomId && active?.roomId === roomId && snap) {
     if (snap.denied) return <Denied reason={snap.denied} onHome={goHome} />;
+    if (snap.view) {
+      return (
+        <>
+          <Table key={active.roomId} session={active.session} snapshot={snap} />
+          {snap.view.phase === 'finished' && <GameOver session={active.session} snapshot={snap} />}
+        </>
+      );
+    }
     return <Lobby session={active.session} snapshot={snap} />;
   }
 

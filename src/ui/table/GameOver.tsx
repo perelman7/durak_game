@@ -1,0 +1,34 @@
+import { motion } from 'motion/react';
+import type { RoomSession, RoomSnapshot } from '../../room/session';
+
+export function GameOver({ session, snapshot }: { session: RoomSession; snapshot: RoomSnapshot }) {
+  const view = snapshot.view;
+  if (!view) return null;
+  const nameOf = (id: string) => snapshot.lobby?.players.find((p) => p.id === id)?.name ?? 'Игрок';
+  const title = view.fool === null ? 'Ничья' : view.fool === snapshot.me ? 'Вы — дурак!' : `${nameOf(view.fool)} — дурак!`;
+  const audit =
+    snapshot.audit === 'ok' ? 'Колода проверена ✓' : snapshot.audit === 'mismatch' ? '⚠ колода подтасована' : 'Проверяем колоду…';
+
+  return (
+    <div className="modal-backdrop">
+      <motion.div
+        className="panel modal"
+        role="dialog"
+        aria-label="Конец партии"
+        initial={{ scale: 0.85, opacity: 0, y: 20 }}
+        animate={{ scale: 1, opacity: 1, y: 0 }}
+        transition={{ type: 'spring', duration: 0.5, bounce: 0.3 }}
+      >
+        <h2 className="gameover-title">{title}</h2>
+        <p className={'audit' + (snapshot.audit === 'mismatch' ? ' bad' : snapshot.audit === 'ok' ? ' good' : '')}>{audit}</p>
+        {snapshot.isHost ? (
+          <button className="btn primary" onClick={() => session.nextGame()}>
+            Ещё партию
+          </button>
+        ) : (
+          <p className="muted">Ждём ведущего…</p>
+        )}
+      </motion.div>
+    </div>
+  );
+}

@@ -1,0 +1,22 @@
+Card faces (52 SVG files in this folder)
+========================================
+
+Design:  "SVG and print ready playing cards" by Adrian Kennard (RevK)
+         https://www.me.uk/cards/
+         https://github.com/revk/SVG-playing-cards
+License: CC0 1.0 Universal (Public Domain Dedication)
+         https://creativecommons.org/publicdomain/zero/1.0/
+
+Obtained via the npm package @letele/playing-cards 0.1.0 (CC0-1.0),
+https://github.com/letele/playing-cards — React components converted from
+Kennard's designs. Each component was rendered to a static SVG file
+(react-dom/server renderToStaticMarkup) without changes to the artwork.
+
+Files are named by the game's card ids: <rank><suit>.svg,
+rank = 2..10 | J | Q | K | A, suit = S (spades) | H (hearts) | D (diamonds) | C (clubs).
+
+Why not the Dmitry Fomin "English pattern" set from Wikimedia Commons (also CC0),
+named in the task: upload.wikimedia.org rate-limited downloads (HTTP 429) for
+the whole session, so the plan's fallback (another CC0 set) was used.
+
+The card back is drawn in code (src/ui/table/CardBack.tsx) and is part of this project.

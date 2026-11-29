@@ -62,7 +62,7 @@ export function playableCards(view: PlayerView): Set<string>; // cardId карт
 - **`GameOver`.** Модалка: «{имя} — дурак!», «Ничья» или «Вы — дурак!». Метка аудита: «Колода проверена ✓» или «⚠ колода подтасована». У ведущего кнопка «Ещё партию» → `nextGame`, у остальных «Ждём ведущего…».
 - **`prefers-reduced-motion`.** Длительности → 0, показ козыря остаётся статичным на 2 с.
 
-- [ ] **Шаг 1: тесты (упадут).**
+- [x] **Шаг 1: тесты (упадут).**
   - `seatPositions`: для 2 игроков соперник в `{x:0.5, y≈0}`; для 6 — пять мест, x строго возрастает; `me` в `{0.5, 1}`.
   - `buttonsFor`:
     - defender с неотбитой → есть «Беру»;
@@ -73,10 +73,10 @@ export function playableCards(view: PlayerView): Set<string>; // cardId карт
   - `playableCards`: совпадает с картами из `legalActionsFromView`.
   - `table renders crown`: в рендере `Table` с фейковым снимком корона стоит у игрока `view.crown`.
   - `trump reveal shows`: при `firstMove` виден текст «ходит первым», через 2 с (fake timers) он скрыт.
-- [ ] **Шаг 2:** `npx vitest run tests/ui` — FAIL.
-- [ ] **Шаг 3:** скачать карты, реализовать компоненты и анимации. Подключить `Table` и `GameOver` в `App.tsx` по фазе.
-- [ ] **Шаг 4:** `npx vitest run tests/ui && npm run typecheck && npm run build` — PASS.
-- [ ] **Шаг 5: визуальная проверка.** `npm run dev`, две вкладки с `?net=local`, сыграть несколько раундов. Скриншоты:
+- [x] **Шаг 2:** `npx vitest run tests/ui` — FAIL.
+- [x] **Шаг 3:** скачать карты, реализовать компоненты и анимации. Подключить `Table` и `GameOver` в `App.tsx` по фазе.
+- [x] **Шаг 4:** `npx vitest run tests/ui && npm run typecheck && npm run build` — PASS.
+- [x] **Шаг 5: визуальная проверка.** `npm run dev`, две вкладки с `?net=local`, сыграть несколько раундов. Скриншоты:
   - показ козыря;
   - стол с парами;
   - корона;
@@ -84,4 +84,4 @@ export function playableCards(view: PlayerView): Set<string>; // cardId карт
   - конец партии.
 
   Также проверить мобильную ширину 375 px через `resize_window`. Найденные визуальные дефекты исправить.
-- [ ] **Шаг 6:** коммит `feat(ui): game table, cards and animations`.
+- [x] **Шаг 6:** коммит `feat(ui): game table, cards and animations`.

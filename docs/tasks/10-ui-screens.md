@@ -56,7 +56,7 @@ export function useRoom(session: RoomSession | null): RoomSnapshot | null; // us
 
   Ширина от 360 px без горизонтального скролла.
 
-- [ ] **Шаг 1: тесты (упадут).** Сессию подменять фейковым `RoomSession`.
+- [x] **Шаг 1: тесты (упадут).** Сессию подменять фейковым `RoomSession`.
   - `home shows two buttons`: тексты «Создать комнату», «Подключиться».
   - `join accepts link`: ввод `https://a.b/#room=ABCD-EFGH-JK` и «Войти» → `location.hash === '#room=abcd-efgh-jk'`.
   - `join rejects garbage`: `'zz'` → «Неверный ID».
@@ -64,8 +64,8 @@ export function useRoom(session: RoomSession | null): RoomSnapshot | null; // us
   - `lobby start button`: ведущий и 1 online → кнопка неактивна; 2 online → активна, клик вызывает `startGame`.
   - `lobby path labels`: метки «напрямую», «через реле», «вы».
   - `denied full`: текст «Комната заполнена».
-- [ ] **Шаг 2:** `npx vitest run tests/ui` — FAIL.
-- [ ] **Шаг 3:** реализовать экраны, `bootRoom`, `useRoom`. Убрать временную `?debug=net` из задачи 09 или оставить за флагом — на выбор исполнителя.
-- [ ] **Шаг 4:** `npx vitest run tests/ui && npm run typecheck` — PASS.
-- [ ] **Шаг 5: ручная проверка.** `npm run dev`. Во встроенном браузере открыть две вкладки с `?net=local`. Создать комнату во вкладке 1, войти по ссылке во вкладке 2 — оба игрока видны в лобби. Приложить скриншот к отчёту.
-- [ ] **Шаг 6:** коммит `feat(ui): home, create, name and lobby screens`.
+- [x] **Шаг 2:** `npx vitest run tests/ui` — FAIL.
+- [x] **Шаг 3:** реализовать экраны, `bootRoom`, `useRoom`. Убрать временную `?debug=net` из задачи 09 или оставить за флагом — на выбор исполнителя.
+- [x] **Шаг 4:** `npx vitest run tests/ui && npm run typecheck` — PASS.
+- [x] **Шаг 5: ручная проверка.** `npm run dev`. Во встроенном браузере открыть две вкладки с `?net=local`. Создать комнату во вкладке 1, войти по ссылке во вкладке 2 — оба игрока видны в лобби. Приложить скриншот к отчёту.
+- [x] **Шаг 6:** коммит `feat(ui): home, create, name and lobby screens`.
