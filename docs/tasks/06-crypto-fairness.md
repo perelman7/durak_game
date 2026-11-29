@@ -34,7 +34,7 @@ export function auditDeal(audit: DealAudit, me: PlayerId, myInitialHand: Card[],
 //  проверяет: commitOf(reveals[me]) === myCommit; createGame(…seed) даёт ту же стартовую руку (как множество) и тот же trumpCard
 ```
 
-- [ ] **Шаг 1: тесты (упадут).**
+- [x] **Шаг 1: тесты (упадут).**
   - `encrypt roundtrip`: `decrypt(k, encrypt(k, x))` равно `x`. Два шифрования одних данных различаются (свой iv).
   - `wrong room key fails`: ключ от другого ID → `decrypt` reject.
   - `same id same key`: шифрование ключом `deriveKey(id)`, расшифровка вторым `deriveKey(id)` — ok.
@@ -47,7 +47,7 @@ export function auditDeal(audit: DealAudit, me: PlayerId, myInitialHand: Card[],
   - `commit verify`: `verifyReveal(s, commitOf(s))` → `true`, чужой secret → `false`.
   - `combineSeed order independent`: перестановка ключей объекта не меняет сид. Изменение одного reveal меняет сид.
   - `auditDeal`: честная раздача → `true`. Подмена reveal другого игрока → `false`. Подмена своей руки → `false`.
-- [ ] **Шаг 2:** `npx vitest run tests/net tests/room` — FAIL.
-- [ ] **Шаг 3:** реализовать.
-- [ ] **Шаг 4:** тот же запуск — PASS.
-- [ ] **Шаг 5:** коммит `feat(net): room id, crypto, commit-reveal fairness`.
+- [x] **Шаг 2:** `npx vitest run tests/net tests/room` — FAIL.
+- [x] **Шаг 3:** реализовать.
+- [x] **Шаг 4:** тот же запуск — PASS.
+- [x] **Шаг 5:** коммит `feat(net): room id, crypto, commit-reveal fairness`.
