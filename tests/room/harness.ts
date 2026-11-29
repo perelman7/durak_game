@@ -51,6 +51,30 @@ export function mulberry32(seed: number): () => number {
 
 const { setImmediate } = globalThis as unknown as { setImmediate: (cb: () => void) => unknown };
 const realImmediate = () => new Promise<void>((r) => setImmediate(r));
+
+/**
+ * Счётчик незавершённых операций WebCrypto. Они идут в пуле потоков, и на Linux (CI)
+ * могут не успеть за пару setImmediate — settle() ждёт их явно, а не «на глазок».
+ */
+let cryptoPending = 0;
+{
+  const subtle = globalThis.crypto.subtle as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>;
+  for (const name of ['digest', 'importKey', 'deriveKey', 'deriveBits', 'encrypt', 'decrypt'] as const) {
+    const orig = subtle[name]!.bind(globalThis.crypto.subtle);
+    subtle[name] = (...args: unknown[]) => {
+      cryptoPending++;
+      return orig(...args).finally(() => cryptoPending--);
+    };
+  }
+}
+/** Дождаться всех операций WebCrypto (и их продолжений) без сдвига фейкового времени. */
+async function drainCrypto(): Promise<void> {
+  for (let i = 0; i < 10_000; i++) {
+    await realImmediate();
+    if (cryptoPending === 0) return;
+  }
+  throw new Error('WebCrypto operations did not finish');
+}
 const dec = new TextDecoder();
 
 export interface Member {
@@ -125,7 +149,9 @@ export function makeRoom(n: number, config: GameConfig = DEFAULT_CONFIG): Room {
       for (let iter = 0; quiet < 4 && iter < 5000; iter++) {
         const before = activity;
         for (let i = 0; i < 3; i++) await realImmediate();
+        await drainCrypto();
         await vi.advanceTimersByTimeAsync(20);
+        await drainCrypto();
         quiet = activity === before ? quiet + 1 : 0;
       }
     },
