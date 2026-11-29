@@ -183,6 +183,17 @@ describe('app routing', () => {
     expect(screen.getByText('Партия уже идёт')).toBeTruthy();
   });
 
+  it('reload with a saved seat rejoins without name entry', async () => {
+    const s = fakeSession(hostSnap([player('h', true, 'self')]));
+    const boot = vi.fn(async () => s);
+    location.hash = '#room=abcd-efgh-jk';
+    await act(async () => {
+      render(<App boot={boot} hasSeat={(id) => id === 'abcd-efgh-jk'} />);
+    });
+    expect(boot).toHaveBeenCalledExactlyOnceWith('abcd-efgh-jk', '', null);
+    expect(screen.getByText('abcd-efgh-jk')).toBeTruthy();
+  });
+
   it('create flow makes room id after name', async () => {
     const s = fakeSession(hostSnap([player('h', true, 'self')]));
     const boot = vi.fn(async () => s);

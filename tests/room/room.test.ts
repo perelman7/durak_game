@@ -62,6 +62,31 @@ describe('room host/client', () => {
     expect(room.host.session.getSnapshot().lobby!.players).toHaveLength(2);
   });
 
+  it('offline lobby player frees the seat', async () => {
+    room = makeRoom(2, { deckSize: 36, maxPlayers: 2, mode: 'podkidnoy' });
+    await room.settle();
+    room.clients[0]!.session.close();
+    await vi.advanceTimersByTimeAsync(7000);
+    await room.settle();
+    const late = room.addClient('Late');
+    await room.settle();
+    expect(late.session.getSnapshot().denied).toBeNull();
+    expect(room.host.session.getSnapshot().lobby!.players.map((p) => p.name)).toEqual(['Host', 'Late']);
+  });
+
+  it('start drops offline lobby players', async () => {
+    room = makeRoom(3);
+    await room.settle();
+    room.clients[1]!.session.close();
+    await vi.advanceTimersByTimeAsync(7000);
+    await room.settle();
+    room.host.session.startGame();
+    await room.settle();
+    const v = room.host.session.getSnapshot().view;
+    expect(v?.players.map((p) => p.id)).toEqual([room.host.identity.playerId, room.clients[0]!.identity.playerId]);
+    expect(room.clients[0]!.session.getSnapshot().view?.version).toBe(0);
+  });
+
   it('denied when started', async () => {
     room = await startedRoom(2);
     const late = room.addClient('Late');

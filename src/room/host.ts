@@ -51,7 +51,7 @@ export function createHost(opts: HostOptions): RoomSession {
         hostId: me,
         phase: 'lobby',
         game: 0,
-        players: [{ id: me, name: cleanName(opts.name), online: true, path: 'self' }],
+        players: [{ id: me, name: cleanName(opts.name) || 'Игрок', online: true, path: 'self' }],
       };
   const config = lobby.config;
   const tokens: Record<PlayerId, string> = restore ? { ...restore.tokens } : { [me]: opts.me.token };
@@ -128,6 +128,21 @@ export function createHost(opts: HostOptions): RoomSession {
     if (oldPid !== undefined && oldPid !== pid) peerOf.delete(oldPid);
     peerOf.set(pid, peer);
     playerOf.set(peer, pid);
+  }
+
+  /** Только в лобби: убрать отключившихся — они не держат место и не блокируют раздачу. */
+  function evictOffline(): boolean {
+    if (lobby.phase !== 'lobby') return false;
+    const gone = livePlayers().filter((p) => !p.online).map((p) => p.id);
+    if (gone.length === 0) return false;
+    for (const pid of gone) {
+      delete tokens[pid];
+      const peer = peerOf.get(pid);
+      if (peer !== undefined) playerOf.delete(peer);
+      peerOf.delete(pid);
+    }
+    lobby = { ...lobby, players: lobby.players.filter((p) => !gone.includes(p.id)) };
+    return true;
   }
 
   const allCommitted = () => !!dealing && lobby.players.every((p) => Object.hasOwn(dealing!.commits, p.id));
@@ -309,13 +324,15 @@ export function createHost(opts: HostOptions): RoomSession {
       send(from, { t: 'denied', reason: 'started' });
       return;
     }
+    if (lobby.players.length >= config.maxPlayers && evictOffline()) refreshLobby(true);
     if (lobby.players.length >= config.maxPlayers) {
       send(from, { t: 'denied', reason: 'full' });
       return;
     }
     tokens[pid] = token;
     bind(from, pid);
-    lobby = { ...lobby, players: [...lobby.players, { id: pid, name: cleanName(m.name), online: true, path: null }] };
+    const name = cleanName(m.name) || 'Игрок';
+    lobby = { ...lobby, players: [...lobby.players, { id: pid, name, online: true, path: null }] };
     refreshLobby(true);
   }
 
@@ -382,7 +399,9 @@ export function createHost(opts: HostOptions): RoomSession {
     subscribe: (cb) => store.subscribe(cb),
     act: (action) => Promise.resolve(closed ? 'game-over' : handleAction(me, undefined, action)),
     startGame() {
-      if (closed || lobby.phase !== 'lobby' || lobby.players.length < 2) return;
+      if (closed || lobby.phase !== 'lobby') return;
+      if (livePlayers().filter((p) => p.online).length < 2) return;
+      evictOffline();
       startDeal();
     },
     nextGame() {

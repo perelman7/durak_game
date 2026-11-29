@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { GameConfig } from '../game/types';
 import { newRoomId, parseHash } from '../net/roomId';
 import type { RoomSession } from '../room/session';
 import { setName } from '../room/storage';
 import { NetDebug } from './NetDebug';
-import { bootRoom } from './roomBoot';
+import { bootRoom, hasSeat as savedSeat } from './roomBoot';
 import { CreateRoom } from './screens/CreateRoom';
 import { Denied } from './screens/Denied';
 import { Home } from './screens/Home';
@@ -27,12 +27,18 @@ function useHashRoom(): string | null {
   return parseHash(useSyncExternalStore(subscribeHash, getHash, getHash));
 }
 
-export function App({ boot = bootRoom }: { boot?: Boot } = {}) {
-  if (new URLSearchParams(location.search).get('debug') === 'net') return <NetDebug />;
-  return <Rooms boot={boot} />;
+interface AppProps {
+  boot?: Boot;
+  /** Есть ли сохранённое место в комнате — тогда вход сразу, без ввода имени. */
+  hasSeat?: (roomId: string) => boolean;
 }
 
-function Rooms({ boot }: { boot: Boot }) {
+export function App({ boot = bootRoom, hasSeat = savedSeat }: AppProps = {}) {
+  if (new URLSearchParams(location.search).get('debug') === 'net') return <NetDebug />;
+  return <Rooms boot={boot} hasSeat={hasSeat} />;
+}
+
+function Rooms({ boot, hasSeat }: Required<AppProps>) {
   const roomId = useHashRoom();
   const [create, setCreate] = useState<'form' | GameConfig | null>(null);
   const [active, setActive] = useState<{ roomId: string; session: RoomSession } | null>(null);
@@ -50,7 +56,7 @@ function Rooms({ boot }: { boot: Boot }) {
 
   const enter = useCallback(
     async (id: string, name: string, config: GameConfig | null) => {
-      setName(name);
+      if (name) setName(name);
       setBusy(true);
       setError(null);
       try {
@@ -69,6 +75,15 @@ function Rooms({ boot }: { boot: Boot }) {
     },
     [boot],
   );
+
+  // Перезагрузка вкладки: место за нами — входим сразу. Пустое имя: ведущий оставит прежнее.
+  const rejoined = useRef<string | null>(null);
+  useEffect(() => {
+    if (!roomId || active || busy || create !== null || rejoined.current === roomId) return;
+    if (!hasSeat(roomId)) return;
+    rejoined.current = roomId;
+    void enter(roomId, '', null);
+  }, [roomId, active, busy, create, hasSeat, enter]);
 
   const goHome = useCallback(() => {
     active?.session.close();
