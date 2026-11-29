@@ -31,6 +31,9 @@ function centered(r: DOMRect, w: number, h: number, scale: number): Box {
 }
 
 let seq = 0;
+/** Защита от мусора в view от ведущего: не больше стольких призраков за раз. */
+const MAX_GHOSTS = 80;
+const clampCount = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? Math.min(Math.max(0, Math.floor(n)), 12) : 0);
 
 /**
  * Призраки для событий нового view. `rects` — позиции карт с прошлого кадра
@@ -52,6 +55,7 @@ export function ghostsFor(view: PlayerView, rects: Map<string, DOMRect>, anchors
   const opponents = view.players.filter((p) => p.id !== view.me);
 
   for (const e of view.events) {
+    if (out.length >= MAX_GHOSTS) break;
     if (e.type === 'bito') {
       const dst = anchors.rect(DISCARD);
       if (!dst) continue;
@@ -89,7 +93,7 @@ export function ghostsFor(view: PlayerView, rects: Map<string, DOMRect>, anchors
     } else if ((e.type === 'draw' || e.type === 'deal') && deck) {
       const counts: [PlayerId, number][] =
         e.type === 'draw'
-          ? Object.entries(e.counts)
+          ? Object.entries(e.counts ?? {}).map(([p, n]) => [p, clampCount(n)] as [PlayerId, number])
           : opponents.map((p) => [p.id, Math.min(6, p.cardCount)] as [PlayerId, number]);
       const step = e.type === 'deal' ? 0.05 : 0.08;
       let k = 0;
@@ -105,6 +109,7 @@ export function ghostsFor(view: PlayerView, rects: Map<string, DOMRect>, anchors
           if (!dst) continue;
           const take = e.type === 'deal' ? (r < n ? 1 : 0) : n;
           for (let i = 0; i < take; i++) {
+            if (out.length >= MAX_GHOSTS) return out;
             out.push({
               id: `g${seq++}`,
               card: null,

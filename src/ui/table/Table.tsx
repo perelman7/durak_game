@@ -1,6 +1,6 @@
 import { AnimatePresence, motion, MotionConfig, useReducedMotion } from 'motion/react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { cardId, parseCardId } from '../../game/cards';
+import { cardId } from '../../game/cards';
 import type { ActionError } from '../../game/types';
 import type { RoomSession, RoomSnapshot } from '../../room/session';
 import { buttonsFor, playableCards, type UiButton } from './actions';
@@ -61,7 +61,8 @@ function TableInner({ session, snapshot }: { session: RoomSession; snapshot: Roo
       return next.length === sel.length ? sel : next;
     });
   }, [playable]);
-  const selectedCards = useMemo(() => selected.map(parseCardId), [selected]);
+  // Карты берём из руки, а не парсим id: view приходит от ведущего и может быть битым.
+  const selectedCards = useMemo(() => view.hand.filter((c) => selected.includes(cardId(c))), [view.hand, selected]);
   const buttons = useMemo(() => buttonsFor(view, selectedCards), [view, selectedCards]);
   const isDefender = me === view.defender;
 
@@ -98,9 +99,9 @@ function TableInner({ session, snapshot }: { session: RoomSession; snapshot: Roo
         say(selected.length === 0 ? 'Выберите карту, чтобы отбиться' : 'Отбивайтесь одной картой');
         return;
       }
-      void run({ type: 'defend', attackIndex: index, card: parseCardId(selected[0]!) });
+      void run({ type: 'defend', attackIndex: index, card: selectedCards[0]! });
     },
-    [selected, run, say],
+    [selected, selectedCards, run, say],
   );
 
   const attackBtn = buttons.find((b) => b.kind === 'attack');
