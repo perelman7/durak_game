@@ -19,6 +19,7 @@ export interface RelayPool {
 const PING_MS = 3000;
 const LEAVE_MS = 12_000;
 const SWEEP_MS = 1000;
+const REPLY_PING_MS = 1000;
 
 const SEEN_MAX = 2000;
 
@@ -86,6 +87,13 @@ export function createNostrTransport(opts: {
   };
 
   const ping = () => void publish({ from: selfId, to: '*' }).catch(() => {});
+  // Ответ на новичка — не чаще раза в REPLY_PING_MS: поток выдуманных `from` не размножит пинги.
+  let replyTimer: ReturnType<typeof setTimeout> | undefined;
+  const replyPing = () => {
+    if (replyTimer !== undefined || closed) return;
+    ping();
+    replyTimer = setTimeout(() => (replyTimer = undefined), REPLY_PING_MS);
+  };
 
   async function publish(env: Envelope): Promise<void> {
     const topic = await topicP;
@@ -119,7 +127,7 @@ export function createNostrTransport(opts: {
     lastSeen.set(env.from, Date.now());
     if (!known) {
       emitPeer(env.from, 'join');
-      ping(); // новичок, подписавшийся позже наших пингов, увидит нас сразу, а не через PING_MS
+      replyPing(); // новичок, подписавшийся позже наших пингов, увидит нас сразу, а не через PING_MS
     }
 
     if (env.d !== undefined && env.to === selfId) {
@@ -175,6 +183,7 @@ export function createNostrTransport(opts: {
       closed = true;
       clearInterval(pingTimer);
       clearInterval(sweepTimer);
+      clearTimeout(replyTimer);
       sub?.close();
       lastSeen.clear();
     },

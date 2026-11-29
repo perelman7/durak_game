@@ -149,4 +149,23 @@ describe('nostr transport', () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(got).toEqual(['once']);
   });
+
+  it('rate-limits reply pings to new peers', async () => {
+    const pool = new FakePool();
+    const key = await deriveKey(ROOM);
+    const a = createNostrTransport({ roomId: ROOM, selfId: 'a', key, pool });
+    open.push(a);
+    await vi.waitFor(() => expect(pool.subs.size).toBe(1));
+    await new Promise((r) => setTimeout(r, 50));
+    const before = pool.published.length;
+    const topic = await roomTopic(ROOM);
+    const sk = generateSecretKey();
+    for (let i = 0; i < 20; i++) {
+      const content = toB64(await encrypt(key, utf8(JSON.stringify({ from: `fake${i}`, to: '*' }))));
+      pool.publish([], finalizeEvent({ kind: NOSTR_KIND, created_at: Math.floor(Date.now() / 1000), tags: [['t', topic]], content }, sk));
+    }
+    await vi.waitFor(() => expect(a.peers()).toHaveLength(20));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(pool.published.length - before - 20).toBe(1);
+  });
 });
