@@ -1,0 +1,222 @@
+:root {
+  --felt: #1f5d3a;
+  --felt-dark: #123b24;
+  --gold: #e8c25a;
+  --ink: #f4efe2;
+  --ink-dim: #c7d3c9;
+  --panel: rgba(8, 28, 17, 0.72);
+  --danger: #e0645a;
+  --serif: ui-serif, Georgia, 'Times New Roman', serif;
+  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  font-family: var(--sans);
+  color: var(--ink);
+  background: radial-gradient(ellipse at 50% 40%, #2a7a4c 0%, var(--felt) 45%, var(--felt-dark) 100%) fixed;
+  background-color: var(--felt);
+  overflow-x: hidden;
+}
+
+h1,
+h2 {
+  font-family: var(--serif);
+  font-weight: 600;
+  margin: 0 0 0.6em;
+}
+
+.screen {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px 16px;
+  text-align: center;
+}
+
+.screen h1 {
+  font-size: clamp(40px, 12vw, 72px);
+  color: var(--gold);
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+}
+
+.panel {
+  width: min(100%, 420px);
+  background: var(--panel);
+  border: 1px solid rgba(232, 194, 90, 0.25);
+  border-radius: 16px;
+  padding: 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+.btn {
+  font: inherit;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 10px 20px;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 194, 90, 0.6);
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--ink);
+  cursor: pointer;
+  transition: background 0.15s, transform 0.1s;
+}
+.btn:hover:not(:disabled) {
+  background: rgba(232, 194, 90, 0.18);
+}
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.btn.primary {
+  background: var(--gold);
+  color: #2b1d05;
+  border-color: var(--gold);
+}
+.btn.primary:hover:not(:disabled) {
+  background: #f2d27a;
+}
+.btn.link {
+  border: none;
+  background: none;
+  color: var(--ink-dim);
+  text-decoration: underline;
+  min-height: 0;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(100%, 320px);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  font-size: 14px;
+  color: var(--ink-dim);
+}
+.field input {
+  font: inherit;
+  font-size: 16px;
+  color: var(--ink);
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 10px;
+  padding: 10px 12px;
+  min-height: 44px;
+}
+.field input:focus {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+}
+.hint {
+  color: var(--danger);
+  font-size: 14px;
+  margin: 0;
+}
+.muted {
+  color: var(--ink-dim);
+}
+
+.seg-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+}
+.seg-label {
+  font-size: 14px;
+  color: var(--ink-dim);
+}
+.seg {
+  display: flex;
+  border: 1px solid rgba(232, 194, 90, 0.5);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.seg button {
+  flex: 1;
+  font: inherit;
+  min-height: 40px;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+.seg button + button {
+  border-left: 1px solid rgba(232, 194, 90, 0.3);
+}
+.seg button[aria-checked='true'] {
+  background: var(--gold);
+  color: #2b1d05;
+  font-weight: 600;
+}
+
+.room-id {
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: clamp(22px, 7vw, 32px);
+  letter-spacing: 0.06em;
+  color: var(--gold);
+  word-break: break-all;
+}
+.players {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+}
+.players li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.players .name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #777;
+  flex: none;
+}
+.dot.on {
+  background: #5ee07a;
+  box-shadow: 0 0 6px #5ee07a;
+}
+.path {
+  font-size: 12px;
+  color: var(--ink-dim);
+}
+.host-mark {
+  font-size: 12px;
+  color: var(--gold);
+}

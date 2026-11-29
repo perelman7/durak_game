@@ -8,5 +8,7 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.{ts,tsx}'],
     environment: 'node',
+    // Node ≥ 22 подставляет свой пустой localStorage поверх jsdom — отключаем.
+    execArgv: ['--no-experimental-webstorage'],
   },
 });
