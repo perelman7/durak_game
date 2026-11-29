@@ -1,5 +1,5 @@
 import { beats, cardId, sameCard, type Card } from './cards';
-import { finishRoundInPlace, isActive, nextActive, throwers } from './end';
+import { cloneState, finishRoundInPlace, isActive, nextActive, throwers } from './end';
 import type { Action, ActionError, ActionResult, GameState, PlayerId } from './types';
 
 function fail(error: ActionError): ActionResult {
@@ -40,6 +40,20 @@ function validateAttack(s: GameState, player: PlayerId, cards: Card[]): ActionEr
   return null;
 }
 
+function canTransfer(s: GameState, player: PlayerId, cards: Card[]): boolean {
+  if (s.config.mode !== 'perevodnoy') return false;
+  if (player !== s.defender || s.taking) return false;
+  if (s.table.length === 0 || s.table.some((p) => p.defense !== null)) return false;
+  const rank = s.table[0]!.attack.rank;
+  if (cards.length === 0 || cards.some((c) => c.rank !== rank)) return false;
+  const nd = nextActive(s, s.defender);
+  if (nd === s.defender) return false;
+  const total = s.table.length + cards.length;
+  if (s.hands[nd]!.length < total) return false;
+  if (s.firstRound && total > 5) return false;
+  return true;
+}
+
 /** Мутирует `s` после успешного действия: бито или взятие, если раунд закрылся. */
 function autoClose(s: GameState): void {
   const passed = new Set(s.passed);
@@ -65,7 +79,7 @@ export function applyAction(state: GameState, player: PlayerId, action: Action):
   const hand = state.hands[player]!;
   if (!allInHand(hand, actionCards(action))) return fail('not-in-hand');
 
-  const s = structuredClone(state);
+  const s = cloneState(state);
   s.events = [];
 
   switch (action.type) {
@@ -102,8 +116,19 @@ export function applyAction(state: GameState, player: PlayerId, action: Action):
       s.events.push({ type: 'pass', player });
       break;
     }
-    case 'transfer':
-      return fail('transfer-not-allowed');
+    case 'transfer': {
+      if (!canTransfer(s, player, action.cards)) return fail('transfer-not-allowed');
+      const nd = nextActive(s, s.defender);
+      s.hands[player] = removeFromHand(s.hands[player]!, action.cards);
+      for (const c of action.cards) s.table.push({ attack: c, defense: null });
+      s.attacker = s.defender;
+      s.defender = nd;
+      s.passed = [];
+      const ndCount = s.hands[nd]!.length;
+      s.roundLimit = s.firstRound ? Math.min(5, ndCount) : ndCount;
+      s.events.push({ type: 'transfer', player, cards: action.cards });
+      break;
+    }
   }
 
   s.version = state.version + 1;

@@ -78,8 +78,29 @@ export function finishRoundInPlace(s: GameState, nextAttacker: PlayerId): void {
   s.roundLimit = s.hands[s.defender]!.length;
 }
 
+/**
+ * Копия состояния для чистых функций движка. Карты неизменяемы и разделяются по ссылке,
+ * все массивы, словари и пары стола копируются.
+ */
+export function cloneState(state: GameState): GameState {
+  const hands: GameState['hands'] = {};
+  for (const p of state.players) hands[p] = [...state.hands[p]!];
+  return {
+    ...state,
+    config: { ...state.config },
+    players: [...state.players],
+    hands,
+    deck: [...state.deck],
+    table: state.table.map((p) => ({ ...p })),
+    passed: [...state.passed],
+    out: [...state.out],
+    firstMove: state.firstMove && { ...state.firstMove },
+    events: [...state.events],
+  };
+}
+
 export function finishRound(state: GameState, nextAttacker: PlayerId): GameState {
-  const s = structuredClone(state);
+  const s = cloneState(state);
   finishRoundInPlace(s, nextAttacker);
   return s;
 }
