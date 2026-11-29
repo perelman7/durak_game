@@ -108,6 +108,6 @@ e2e/                     Playwright
 - Подключение к публичным реле Nostr и STUN во время ручной проверки.
 - `git push` в https://github.com/perelman7/durak_game ([задача 13](tasks/13-deploy.md)). Репозиторий уже создан и связан, push идёт через git-учётку пользователя.
 
-**Действие пользователя для задачи 13:** включить Pages (*Settings → Pages → Source: GitHub Actions*). `gh` не установлен, поэтому это делает пользователь. Задачи 01–12 от этого не зависят.
+**Pages включён** (*Settings → Pages → Source: GitHub Actions*, Enforce HTTPS включён) — сделано пользователем 2026-11-29.
 
 Процесс сборки и публикации — [docs/deploy.md](deploy.md).

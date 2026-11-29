@@ -9,7 +9,7 @@
 - Создать: `.github/workflows/deploy.yml`
 - Изменить: `README.md` (уже есть, одна строка с GitHub — дополнить)
 
-**Предусловие (действие пользователя, один раз):** на GitHub в *Settings → Pages → Build and deployment → Source* выбрать **GitHub Actions**. `gh` не установлен, поэтому агент это не делает — если не включено к шагу 4, попросить пользователя одним сообщением. Можно включить заранее.
+**Предусловие — выполнено:** Pages включён, *Source: GitHub Actions*, Enforce HTTPS включён (2026-11-29).
 
 - [ ] **Шаг 1: workflow.** Создать `.github/workflows/deploy.yml` точно по [deploy.md §4](../deploy.md#4-workflow-github-actions):
   - триггеры: `push` в `main`, `workflow_dispatch`;
