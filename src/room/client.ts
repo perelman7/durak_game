@@ -3,7 +3,7 @@ import type { Action, ActionError } from '../game/types';
 import type { PlayerView } from '../game/view';
 import type { ReliableChannel } from '../net/reliable';
 import type { PeerId } from '../net/transport';
-import { auditDeal, commitOf, newSecret, type DealAudit } from './fairness';
+import { auditDeal, commitOf, newSecret, verifyReveal, type DealAudit } from './fairness';
 import { cleanName, isMsg, type ClientMsg, type DeniedReason, type LobbyInfo } from './protocol';
 import { SnapshotStore, type RoomSession } from './session';
 import type { Identity } from './storage';
@@ -19,6 +19,8 @@ export interface ClientOptions {
 interface DealSecret {
   secret: string;
   commit: Promise<string>;
+  /** Полный набор коммитов из reveal-req — по нему проверяются reveal всех игроков в аудите. */
+  commits?: Record<string, string>;
 }
 
 export function createClient(opts: ClientOptions): RoomSession {
@@ -50,8 +52,9 @@ export function createClient(opts: ClientOptions): RoomSession {
     if (!closed) channel.send(peer, msg);
   }
 
+  // Не блокируем hello после denied: отказ мог прислать не ведущий; настоящий просто повторится.
   function sendHello(peer: PeerId): void {
-    if (store.get().denied === null) send(peer, hello);
+    send(peer, hello);
   }
 
   function onLobby(from: PeerId, lobby: LobbyInfo): void {
@@ -59,9 +62,11 @@ export function createClient(opts: ClientOptions): RoomSession {
     if (hostId !== null && lobby.hostId !== hostId) return; // lobby не от ведущего
     hostId = lobby.hostId;
     hostPeer = from;
-    store.update({ lobby, hostOnline: channel.isOnline(from) });
-    // Ведущий не знает нас (например, восстановился из снимка) — представимся заново.
     const mine = lobby.players.find((p) => p.id === me);
+    // Мы за столом — значит, отказ (возможно, поддельный от другого пира) неактуален.
+    const denied = mine ? null : store.get().denied;
+    store.update({ lobby, hostOnline: channel.isOnline(from), denied });
+    // Ведущий не знает нас (например, восстановился из снимка) — представимся заново.
     if (!mine || !mine.online) sendHello(from);
   }
 
@@ -84,9 +89,12 @@ export function createClient(opts: ClientOptions): RoomSession {
   function onRevealReq(game: number, commits: Record<string, string>): void {
     const s = secrets.get(game);
     if (!s || typeof commits !== 'object' || commits === null) return;
+    // Набор коммитов фиксируется один раз: ведущий не может подменить его после reveal.
+    if (!s.commits) s.commits = { ...commits };
+    const fixed = s.commits;
     const peer = hostPeer;
     void s.commit.then((mine) => {
-      if (peer !== null && commits[me] === mine) send(peer, { t: 'reveal', game, secret: s.secret });
+      if (peer !== null && fixed[me] === mine) send(peer, { t: 'reveal', game, secret: s.secret });
     });
   }
 
@@ -107,8 +115,18 @@ export function createClient(opts: ClientOptions): RoomSession {
     const s = secrets.get(audit?.game);
     const init = initial;
     if (!s || !init || init.game !== audit.game) return;
+    const commits = s.commits;
     void s.commit
-      .then((commit) => auditDeal(audit, me, init.hand, init.trumpCard, commit))
+      .then(async (commit) => {
+        // reveal каждого игрока (включая ведущего) должен совпасть с коммитом, присланным до раскрытия
+        if (!commits || typeof audit.reveals !== 'object' || audit.reveals === null) return false;
+        const players = Object.keys(commits);
+        if (players.length !== Object.keys(audit.reveals).length) return false;
+        for (const p of players) {
+          if (!Object.hasOwn(audit.reveals, p) || !(await verifyReveal(audit.reveals[p]!, commits[p]!))) return false;
+        }
+        return auditDeal(audit, me, init.hand, init.trumpCard, commit);
+      })
       .then((ok) => {
         if (!closed && initial === init) store.update({ audit: ok ? 'ok' : 'mismatch' });
       });
@@ -166,7 +184,7 @@ export function createClient(opts: ClientOptions): RoomSession {
 
   // Сразу при старте — всем, кто уже есть (на следующем тике, как и heartbeat канала).
   const startTimer = setTimeout(() => {
-    if (!closed && store.get().denied === null) channel.broadcast(hello);
+    if (!closed) channel.broadcast(hello);
   }, 0);
 
   return {

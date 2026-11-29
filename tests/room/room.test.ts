@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cardId } from '../../src/game/cards';
 import type { PlayerView } from '../../src/game/view';
 import { ReliableChannel } from '../../src/net/reliable';
-import { commitOf, newSecret } from '../../src/room/fairness';
+import { createGame } from '../../src/game/setup';
+import { viewFor } from '../../src/game/view';
+import { combineSeed, commitOf, newSecret } from '../../src/room/fairness';
+import { createClient } from '../../src/room/client';
 import type { HostSnapshot } from '../../src/room/host';
 import { createIdentity } from '../../src/room/storage';
 import { stateFrom } from '../game/helpers';
@@ -212,6 +215,62 @@ describe('room host/client', () => {
       expect(r.host.session.getSnapshot().lobby!.phase).toBe('playing');
       expect(r.host.session.getSnapshot().view).not.toBeNull();
     } finally {
+      ch.close();
+    }
+  });
+
+  it('audit detects host swapping its own secret', async () => {
+    const r = makeRoom(1);
+    room = r;
+    r.host.session.close(); // вместо честного ведущего — поддельный
+    const config = r.config;
+    const hostId = 'evilhost';
+    const committed = newSecret();
+    const ch = new ReliableChannel(r.net.createTransport('evil'));
+    const storage = new MemoryStorage();
+    const me = createIdentity(ROOM, false, storage);
+    const client = createClient({ channel: new ReliableChannel(r.net.createTransport('victim')), roomId: ROOM, me, name: 'V', storage });
+    const lobby = (phase: string) => ({
+      t: 'lobby',
+      lobby: { roomId: ROOM, config, hostId, phase, game: 1, players: [
+        { id: hostId, name: 'E', online: true, path: 'self' },
+        { id: me.playerId, name: 'V', online: true, path: 'direct' },
+      ] },
+    });
+    let clientCommit = '';
+    const seen = new Set<string>();
+    ch.onMessage((from, msg) => {
+      const m = msg as { t: string; hash: string; secret: string };
+      if (seen.has(m.t)) return; // каждый шаг протокола — один раз
+      seen.add(m.t);
+      if (m.t === 'hello') {
+        ch.send(from, lobby('dealing'));
+        ch.send(from, { t: 'commit-req', game: 1 });
+      }
+      if (m.t === 'commit') {
+        clientCommit = m.hash;
+        void commitOf(committed).then((h) =>
+          ch.send(from, { t: 'reveal-req', game: 1, commits: { [hostId]: h, [me.playerId]: clientCommit } }),
+        );
+      }
+      if (m.t === 'reveal') {
+        // ведущий «подбирает» другой секрет уже после чужого reveal
+        const reveals = { [hostId]: newSecret(), [me.playerId]: m.secret };
+        void combineSeed(reveals).then((seed) => {
+          const players = [hostId, me.playerId];
+          const state = createGame(config, players, seed, null);
+          ch.send(from, lobby('finished'));
+          ch.send(from, { t: 'view', view: viewFor(state, me.playerId) });
+          ch.send(from, { t: 'audit', audit: { game: 1, players, config, prevFool: null, reveals } });
+        });
+      }
+    });
+    try {
+      for (let i = 0; i < 20 && client.getSnapshot().audit === null; i++) await r.settle();
+      expect(client.getSnapshot().view).not.toBeNull();
+      expect(client.getSnapshot().audit).toBe('mismatch');
+    } finally {
+      client.close();
       ch.close();
     }
   });
