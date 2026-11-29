@@ -31,6 +31,11 @@ interface PeerState {
   offlineTimer: ReturnType<typeof setTimeout> | undefined;
 }
 
+/** Сколько кадров вперёд от `delivered` получатель готов буферизовать. */
+const MAX_WINDOW = 1024;
+/** Сколько прошлых epoch пира помнить. */
+const MAX_RETIRED = 32;
+
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
@@ -179,6 +184,7 @@ export class ReliableChannel {
       // Новый epoch пира: он перезапустился (или мы слышим его впервые).
       if (p.epoch !== undefined) {
         p.retired.add(p.epoch);
+        if (p.retired.size > MAX_RETIRED) p.retired.delete(p.retired.values().next().value!);
         restarted = true;
         const pending = [...p.unacked.values()];
         p.unacked.clear();
@@ -196,7 +202,8 @@ export class ReliableChannel {
         // Кадр прошлому экземпляру нас — сообщим свой epoch.
         this.sendHeartbeat(from);
       } else {
-        if (f.s > p.delivered) p.buffer.set(f.s, f.m);
+        // Окно ограничено: кадр «из далёкого будущего» не буферизуется (отправитель переотправит).
+        if (f.s > p.delivered && f.s <= p.delivered + MAX_WINDOW) p.buffer.set(f.s, f.m);
         while (p.buffer.has(p.delivered + 1)) {
           const m = p.buffer.get(p.delivered + 1);
           p.buffer.delete(++p.delivered);

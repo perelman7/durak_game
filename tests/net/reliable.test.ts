@@ -140,6 +140,18 @@ describe('ReliableChannel', () => {
     expect(events.at(-1)).toEqual(['b', true]);
   });
 
+  it('ignores frames far beyond the window', () => {
+    const raw = net.createTransport('x');
+    const b = channel('b');
+    const got = collect(b, 'x');
+    const frame = (s: number, m: unknown) =>
+      new TextEncoder().encode(JSON.stringify({ k: 'd', e: 'evil', s, m }));
+    for (let s = 2; s < 5000; s++) raw.send('b', frame(s, s));
+    raw.send('b', frame(1, 1));
+    expect(got).toEqual(Array.from({ length: 1024 }, (_, i) => i + 1));
+    raw.close();
+  });
+
   it('broadcast reaches all peers', () => {
     const a = channel('a');
     const b = channel('b');
