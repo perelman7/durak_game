@@ -9,6 +9,7 @@ export function ActionBar({ buttons, status, onAction }: { buttons: UiButton[]; 
           {buttons.map((b) => (
           <button
             key={b.kind}
+            data-testid={`btn-${b.kind}`}
             className={'btn' + (b.kind === 'take' || b.kind === 'pass' ? '' : ' primary')}
             onClick={() => onAction(b)}
           >

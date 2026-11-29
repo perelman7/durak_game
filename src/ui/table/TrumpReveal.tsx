@@ -38,6 +38,7 @@ export function TrumpReveal({ player, name, card, onDone }: { player: string; na
       transition={{ duration: phase === 'show' ? 0.25 : FLY_S }}
       role="dialog"
       aria-label="Первый ход"
+      data-testid="trump-reveal"
     >
       <motion.div
         className="reveal-card"

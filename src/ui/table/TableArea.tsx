@@ -38,6 +38,7 @@ export function TableArea({ table, placedBy, targetable, canDrop, hoverPair, onP
             key={cardId(p.attack)}
             className={'pair' + (open && targetable ? ' target' : '') + (hoverPair === i ? ' hover' : '')}
             data-pair={i}
+            data-testid={`table-pair-${i}`}
             data-open={open ? '1' : undefined}
             transition={{ type: 'spring', stiffness: 300, damping: 30 }}
             onClick={(e) => {

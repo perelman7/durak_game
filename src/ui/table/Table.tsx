@@ -240,7 +240,7 @@ function TableInner({ session, snapshot }: { session: RoomSession; snapshot: Roo
   return (
     <AnchorCtx.Provider value={anchors}>
       <FlightCtx.Provider value={sources}>
-      <div className="table-root" ref={rootRef}>
+      <div className="table-root" ref={rootRef} data-testid="table" data-first-move={view.firstMove ? view.firstMove.player : undefined}>
         <div className="opponents">
           {view.players
             .filter((p) => p.id !== me)

@@ -15,6 +15,8 @@ export function GameOver({ session, snapshot }: { session: RoomSession; snapshot
         className="panel modal"
         role="dialog"
         aria-label="Конец партии"
+        data-testid="game-over"
+        data-fool={view.fool ?? ''}
         initial={{ scale: 0.85, opacity: 0, y: 20 }}
         animate={{ scale: 1, opacity: 1, y: 0 }}
         transition={{ type: 'spring', duration: 0.5, bounce: 0.3 }}

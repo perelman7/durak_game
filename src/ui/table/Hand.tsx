@@ -127,6 +127,8 @@ function HandCard({ card, rotate, lift, marginLeft, selected, playable, delay, o
       transition={{ type: 'spring', stiffness: 380, damping: 28 }}
       role="listitem"
       aria-selected={selected}
+      data-testid={`card-${id}`}
+      data-playable={playable ? '1' : undefined}
     >
       <motion.div
         className="drag-layer"
