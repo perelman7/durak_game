@@ -89,6 +89,13 @@ describe('createGame', () => {
     expect(() => createGame(cfg(), ['a'], seed(1), null)).toThrow();
   });
 
+  it('throws on invalid player ids', () => {
+    for (const bad of ['__proto__', 'constructor', '', 'a b', 'x'.repeat(65)]) {
+      expect(() => createGame(cfg(), ['a', bad], seed(1), null)).toThrow();
+    }
+    expect(() => createGame(cfg(), ['a', 'a'], seed(1), null)).toThrow();
+  });
+
   it('deterministic', () => {
     expect(createGame(cfg(), P4, seed(9), null)).toEqual(createGame(cfg(), P4, seed(9), null));
     const a = createGame(cfg(), P4, seed(9), null).deck.map(cardId);

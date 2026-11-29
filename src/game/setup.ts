@@ -3,6 +3,7 @@ import { shuffle } from './rng';
 import type { GameConfig, GameEvent, GameState, PlayerId } from './types';
 
 const HAND_SIZE = 6;
+const PLAYER_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 export function createGame(
   config: GameConfig,
@@ -15,6 +16,10 @@ export function createGame(
   if (n > config.maxPlayers) throw new Error(`Too many players: ${n} > ${config.maxPlayers}`);
   if (n * HAND_SIZE > config.deckSize) throw new Error(`Deck ${config.deckSize} too small for ${n} players`);
   if (new Set(players).size !== n) throw new Error('Duplicate player ids');
+  // id приходят от пиров и используются как ключи объектов — отсекаем __proto__ и прочий мусор
+  if (players.some((p) => typeof p !== 'string' || !PLAYER_ID_RE.test(p) || p in Object.prototype)) {
+    throw new Error('Invalid player id');
+  }
 
   const shuffled = shuffle(makeDeck(config.deckSize), seed);
   const trumpCard = shuffled[shuffled.length - 1]!;
