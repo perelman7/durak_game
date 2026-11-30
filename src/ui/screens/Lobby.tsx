@@ -4,6 +4,7 @@ import { roomLink } from '../../net/roomId';
 import type { PathKind } from '../../room/protocol';
 import type { RoomSession, RoomSnapshot } from '../../room/session';
 import { MenuButton } from '../MenuButton';
+import { StatsTable } from '../StatsTable';
 
 const PATH_TEXT: Record<Exclude<PathKind, null>, string> = {
   self: 'вы',
@@ -66,6 +67,7 @@ export function Lobby({ session, snapshot, onMenu }: { session: RoomSession; sna
             </li>
           ))}
         </ul>
+        <StatsTable stats={lobby.stats} me={snapshot.me} />
         {lobby.phase === 'dealing' ? (
           <p className="muted">Тасуем колоду…</p>
         ) : snapshot.isHost ? (

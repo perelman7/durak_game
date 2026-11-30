@@ -1,5 +1,6 @@
 import { motion } from 'motion/react';
 import type { RoomSession, RoomSnapshot } from '../../room/session';
+import { StatsTable } from '../StatsTable';
 
 export function GameOver({ session, snapshot, onMenu }: { session: RoomSession; snapshot: RoomSnapshot; onMenu?: () => void }) {
   const view = snapshot.view;
@@ -22,6 +23,7 @@ export function GameOver({ session, snapshot, onMenu }: { session: RoomSession; 
         transition={{ type: 'spring', duration: 0.5, bounce: 0.3 }}
       >
         <h2 className="gameover-title">{title}</h2>
+        <StatsTable stats={snapshot.lobby?.stats} me={snapshot.me} />
         <p className={'audit' + (snapshot.audit === 'mismatch' ? ' bad' : snapshot.audit === 'ok' ? ' good' : '')}>{audit}</p>
         {snapshot.isHost ? (
           <button className="btn primary" onClick={() => session.nextGame()}>

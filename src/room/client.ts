@@ -5,6 +5,7 @@ import type { ReliableChannel } from '../net/reliable';
 import type { PeerId } from '../net/transport';
 import { auditDeal, commitOf, newSecret, verifyReveal, type DealAudit } from './fairness';
 import { cleanName, isMsg, type ClientMsg, type DeniedReason, type LobbyInfo } from './protocol';
+import { sanitizeStats } from './stats';
 import { SnapshotStore, type RoomSession } from './session';
 import type { Identity } from './storage';
 
@@ -65,7 +66,7 @@ export function createClient(opts: ClientOptions): RoomSession {
     const mine = lobby.players.find((p) => p.id === me);
     // Мы за столом — значит, отказ (возможно, поддельный от другого пира) неактуален.
     const denied = mine ? null : store.get().denied;
-    store.update({ lobby, hostOnline: channel.isOnline(from), denied });
+    store.update({ lobby: { ...lobby, stats: sanitizeStats(lobby.stats) }, hostOnline: channel.isOnline(from), denied });
     // Ведущий не знает нас (например, восстановился из снимка) — представимся заново.
     if (!mine || !mine.online) sendHello(from);
   }

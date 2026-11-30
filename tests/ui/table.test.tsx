@@ -136,6 +136,20 @@ describe('GameOver', () => {
     expect(screen.getByText('Ждём ведущего…')).toBeTruthy();
   });
 
+  it('shows room stats', () => {
+    const view = finished('b', 'a');
+    const stats = {
+      a: { name: 'Аня', played: 2, wins: 2, fools: 0, draws: 0 },
+      b: { name: 'Борис', played: 2, wins: 0, fools: 1, draws: 1 },
+    };
+    const snap = { ...snapOf(view), lobby: { ...lobby, stats } };
+    render(<GameOver session={fakeSession(snap)} snapshot={snap} />);
+    expect(within(screen.getByTestId('stats-a')).getByText('Аня (вы)')).toBeTruthy();
+    expect(screen.getByTestId('stats-b').textContent).toBe('Борис011');
+    const rows = within(screen.getByTestId('stats')).getAllByRole('row');
+    expect(rows.map((r) => r.dataset.testid)).toEqual([undefined, 'stats-a', 'stats-b']);
+  });
+
   it('«В меню» from game over', () => {
     const onMenu = vi.fn();
     const snap = snapOf(finished('b', 'b'));

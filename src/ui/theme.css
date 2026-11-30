@@ -266,3 +266,31 @@ h2 {
   font-size: 14px;
   min-height: 0;
 }
+
+.stats {
+  border-collapse: collapse;
+  margin: 8px auto;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.stats th,
+.stats td {
+  padding: 4px 8px;
+  text-align: center;
+}
+.stats th {
+  color: var(--ink-dim);
+  font-weight: 500;
+}
+.stats td:first-child,
+.stats th:first-child {
+  text-align: left;
+  max-width: 40vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stats tr.me td {
+  color: var(--gold);
+  font-weight: 600;
+}

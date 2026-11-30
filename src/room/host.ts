@@ -8,6 +8,7 @@ import type { PeerId } from '../net/transport';
 import { auditDeal, combineSeed, commitOf, newSecret, verifyReveal, type DealAudit } from './fairness';
 import { cleanName, isMsg, type HostMsg, type LobbyInfo, type LobbyPlayer, type PathKind } from './protocol';
 import { SnapshotStore, type RoomSession } from './session';
+import { addResult, sanitizeStats } from './stats';
 import { saveHostSnapshot, type Identity } from './storage';
 
 export interface HostSnapshot {
@@ -18,6 +19,8 @@ export interface HostSnapshot {
   /** Коммиты и reveal текущей раздачи; живёт до следующей раздачи (нужен для аудита). */
   dealing: { commits: Record<PlayerId, string>; reveals: Record<PlayerId, string> } | null;
   lastAudit: DealAudit | null;
+  /** Номер последней учтённой в статистике партии (чтобы не посчитать дважды). */
+  statsGame?: number;
 }
 
 export interface HostOptions {
@@ -46,7 +49,7 @@ export function createHost(opts: HostOptions): RoomSession {
   const restore = opts.restore ?? null;
 
   let lobby: LobbyInfo = restore
-    ? restore.lobby
+    ? { ...restore.lobby, stats: sanitizeStats(restore.lobby.stats) }
     : {
         roomId,
         config: opts.config,
@@ -54,6 +57,7 @@ export function createHost(opts: HostOptions): RoomSession {
         phase: 'lobby',
         game: 0,
         players: [{ id: me, name: cleanName(opts.name) || 'Игрок', online: true, path: 'self' }],
+        stats: {},
       };
   const config = lobby.config;
   const tokens: Record<PlayerId, string> = restore ? { ...restore.tokens } : { [me]: opts.me.token };
@@ -61,6 +65,7 @@ export function createHost(opts: HostOptions): RoomSession {
   let prevFool: PlayerId | null = restore?.prevFool ?? null;
   let dealing: HostSnapshot['dealing'] = restore?.dealing ?? null;
   let lastAudit: DealAudit | null = restore?.lastAudit ?? null;
+  let statsGame = typeof restore?.statsGame === 'number' ? restore.statsGame : 0;
 
   const peerOf = new Map<PlayerId, PeerId>();
   const playerOf = new Map<PeerId, PlayerId>();
@@ -83,7 +88,7 @@ export function createHost(opts: HostOptions): RoomSession {
   // ---------- helpers ----------
 
   function persist(): void {
-    saveHostSnapshot(roomId, { lobby, tokens, state, prevFool, dealing, lastAudit }, storage);
+    saveHostSnapshot(roomId, { lobby, tokens, state, prevFool, dealing, lastAudit, statsGame }, storage);
   }
 
   function send(peer: PeerId, msg: HostMsg): void {
@@ -288,6 +293,11 @@ export function createHost(opts: HostOptions): RoomSession {
       reveals: { ...(dealing?.reveals ?? {}) },
     };
     prevFool = state.fool;
+    if (statsGame !== lobby.game) {
+      statsGame = lobby.game;
+      const names = Object.fromEntries(lobby.players.map((p) => [p.id, p.name]));
+      lobby = { ...lobby, stats: addResult(lobby.stats ?? {}, state.players, state.fool, names) };
+    }
     setPhase('finished');
     sendAll({ t: 'audit', audit: lastAudit });
     persist();

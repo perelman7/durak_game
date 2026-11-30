@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest';
+import { addResult, sanitizeStats, sortedStats } from '../../src/room/stats';
+
+const names = { a: 'Аня', b: 'Борис', c: 'Вера' };
+
+describe('stats', () => {
+  it('win / fool', () => {
+    const s = addResult({}, ['a', 'b', 'c'], 'b', names);
+    expect(s.a).toEqual({ name: 'Аня', played: 1, wins: 1, fools: 0, draws: 0 });
+    expect(s.b).toEqual({ name: 'Борис', played: 1, wins: 0, fools: 1, draws: 0 });
+    expect(s.c!.wins).toBe(1);
+  });
+
+  it('draw counts for everyone', () => {
+    const s = addResult({}, ['a', 'b'], null, names);
+    expect(s.a).toEqual({ name: 'Аня', played: 1, wins: 0, fools: 0, draws: 1 });
+    expect(s.b!.draws).toBe(1);
+  });
+
+  it('accumulates, keeps absent players, updates names, does not mutate', () => {
+    const s1 = addResult({}, ['a', 'b', 'c'], 'a', names);
+    const s2 = addResult(s1, ['a', 'b'], 'b', { a: 'Аня2', b: 'Борис' });
+    expect(s1.a!.played).toBe(1);
+    expect(s2.a).toEqual({ name: 'Аня2', played: 2, wins: 1, fools: 1, draws: 0 });
+    expect(s2.c).toEqual(s1.c);
+  });
+
+  it('sanitize garbage', () => {
+    expect(sanitizeStats(null)).toEqual({});
+    expect(sanitizeStats('x')).toEqual({});
+    expect(sanitizeStats([1, 2])).toEqual({});
+    const s = sanitizeStats({
+      a: { name: 'Аня', played: 3, wins: -1, fools: 'x', draws: 2.7, extra: 1 },
+      b: null,
+      __proto__: { name: 'evil', played: 1 },
+      c: { played: 1e12 },
+    });
+    expect(Object.keys(s).sort()).toEqual(['a', 'c']);
+    expect(s.a).toEqual({ name: 'Аня', played: 3, wins: 0, fools: 0, draws: 2 });
+    expect(s.c!.name).toBe('Игрок');
+    expect(s.c!.played).toBeLessThanOrEqual(1e6);
+  });
+
+  it('sorted by wins, then fewer fools', () => {
+    const rows = sortedStats({
+      a: { name: 'A', played: 3, wins: 1, fools: 2, draws: 0 },
+      b: { name: 'B', played: 3, wins: 2, fools: 1, draws: 0 },
+      c: { name: 'C', played: 3, wins: 1, fools: 1, draws: 1 },
+    });
+    expect(rows.map((r) => r.id)).toEqual(['b', 'c', 'a']);
+  });
+});

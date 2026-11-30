@@ -324,6 +324,34 @@ describe('room host/client', () => {
     }
   });
 
+  it('stats: two games counted once, same for everyone, survive host restart', async () => {
+    room = await startedRoom(3);
+    await playToEnd(room, { seed: 31 });
+    await room.settle();
+    room.host.session.nextGame();
+    await room.settle();
+    await playToEnd(room, { seed: 32 });
+    await room.settle();
+
+    const host = room.host.session.getSnapshot().lobby!.stats!;
+    const ids = room.members().map((m) => m.identity.playerId);
+    expect(Object.keys(host).sort()).toEqual([...ids].sort());
+    for (const id of ids) {
+      const s = host[id]!;
+      expect(s.played).toBe(2);
+      expect(s.wins + s.fools + s.draws).toBe(2);
+    }
+    const fools = ids.reduce((n, id) => n + host[id]!.fools, 0);
+    const draws = ids.reduce((n, id) => n + host[id]!.draws, 0);
+    expect(fools + draws / 3).toBe(2);
+    expect(host[ids[0]!]!.name).toBe('Host');
+    for (const s of room.sessions()) expect(s.getSnapshot().lobby!.stats).toEqual(host);
+
+    room.restartHost(undefined, false);
+    await room.settle();
+    for (const s of room.sessions()) expect(s.getSnapshot().lobby!.stats).toEqual(host);
+  });
+
   it('next game attacks fool', async () => {
     room = await startedRoom(3);
     let fool: string | null = null;

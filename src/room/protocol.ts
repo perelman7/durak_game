@@ -1,6 +1,7 @@
 import type { Action, ActionError, GameConfig, PlayerId } from '../game/types';
 import type { PlayerView } from '../game/view';
 import type { DealAudit } from './fairness';
+import type { RoomStats } from './stats';
 
 export type PathKind = 'self' | 'direct' | 'relay' | null;
 
@@ -20,6 +21,8 @@ export interface LobbyInfo {
   game: number;
   /** В порядке мест (порядок входа). */
   players: LobbyPlayer[];
+  /** Статистика партий в этой комнате (ведёт ведущий). Нет в старых снимках. */
+  stats?: RoomStats;
 }
 
 export type DeniedReason = 'full' | 'started' | 'bad-token';
