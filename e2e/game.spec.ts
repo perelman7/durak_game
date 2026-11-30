@@ -2,7 +2,10 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
 // Все вкладки — в одном контексте: BroadcastChannel (?net=local) у них общий,
 // а личность игрока в sessionStorage у каждой вкладки своя.
-const HOME = '/?net=local';
+// E2E_NET=auto|direct|relay — тот же сценарий по настоящей сети (смоук, не для CI).
+// Вне ?net=local личность в localStorage, поэтому второй игрок — в отдельном контексте браузера.
+const NET = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.E2E_NET ?? 'local';
+const HOME = `/?net=${NET}`;
 const HAND = '[data-testid^="card-"]';
 const PLAYABLE = `${HAND}[data-playable]`;
 const OPEN_PAIR = '[data-testid^="table-pair-"][data-open]';
@@ -32,7 +35,10 @@ async function joinRoom(page: Page, link: string, name: string): Promise<void> {
 /** A создаёт комнату на двоих, B входит по ссылке, A начинает. */
 async function startTwoPlayerGame(context: BrowserContext): Promise<[Page, Page]> {
   const a = await context.newPage();
-  const b = await context.newPage();
+  const b =
+    NET === 'local'
+      ? await context.newPage()
+      : await (await context.browser()!.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
   const link = await createRoom(a, 'Аня', 2);
   await joinRoom(b, link, 'Боря');
   await expect(b.getByText('Ждём, пока ведущий начнёт…')).toBeVisible();

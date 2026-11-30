@@ -36,13 +36,13 @@ describe('hybrid transport', () => {
     expect(viaRelay).toEqual([]);
   });
 
-  it('falls back to relay after 6s', () => {
+  it('falls back to relay after 4s', () => {
     const { relayNet, a } = setup();
     const bRelay = relayNet.createTransport('b');
     const got: string[] = [];
     bRelay.onMessage((_f, d) => got.push(text(d)));
 
-    vi.advanceTimersByTime(5900);
+    vi.advanceTimersByTime(3900);
     expect(a.pathOf('b')).toBeNull();
     a.send('b', bytes('dropped'));
     expect(got).toEqual([]);
@@ -67,7 +67,7 @@ describe('hybrid transport', () => {
   it('switches back to direct', () => {
     const { directNet, relayNet, a } = setup();
     relayNet.createTransport('b');
-    vi.advanceTimersByTime(6000);
+    vi.advanceTimersByTime(4000);
     expect(a.pathOf('b')).toBe('relay');
 
     const changes: string[] = [];

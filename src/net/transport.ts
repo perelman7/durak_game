@@ -8,6 +8,22 @@ export interface Transport {
   onPeer(cb: (peer: PeerId, event: 'join' | 'leave') => void): () => void;
   peers(): PeerId[];
   close(): void;
+  /** Диагностика для ?debug=net (необязательно). */
+  diag?(): Promise<NetDiag>;
+}
+
+/** Состояние одного реле пути B. */
+export interface RelayHealth {
+  url: string;
+  state: 'ok' | 'reconnecting';
+  /** Секунды с последнего своего эха; null — эха ещё не было. */
+  echoAgoSec: number | null;
+}
+
+export interface NetDiag {
+  /** Тип выбранной пары ICE по пирам пути A: «локальный/удалённый», например `srflx/relay`. */
+  ice?: Record<PeerId, string>;
+  relays?: RelayHealth[];
 }
 
 export interface LinkOptions {

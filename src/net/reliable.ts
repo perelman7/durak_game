@@ -83,8 +83,8 @@ export class ReliableChannel {
   ) {
     this.selfId = transport.selfId;
     this.resendMs = opts.resendMs ?? 1000;
-    this.offlineAfterMs = opts.offlineAfterMs ?? 6000;
-    const heartbeatMs = opts.heartbeatMs ?? 2000;
+    this.offlineAfterMs = opts.offlineAfterMs ?? 15_000;
+    const heartbeatMs = opts.heartbeatMs ?? 4000;
 
     this.unsubs = [
       transport.onMessage((from, data) => this.handle(from, data)),

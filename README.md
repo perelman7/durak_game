@@ -44,6 +44,30 @@ npm run e2e        # e2e-тесты Playwright (только локально)
 | `relay` | только через реле Nostr |
 | `local` | несколько вкладок одного браузера без сети (BroadcastChannel) — для отладки |
 
+`?debug=net` — страница диагностики сети: пиры, путь (`direct`/`relay`), тип пары ICE-кандидатов (`host`/`srflx`/`relay` — последний значит, что сработал TURN), состояние каждого реле пути B и секунды с последнего эха.
+
+Вне `?net=local` личность игрока хранится в `localStorage`, поэтому две вкладки одного браузера — один и тот же игрок. Полную партию по настоящей сети гоняет e2e (второй игрок — в отдельном контексте браузера):
+
+```bash
+E2E_NET=auto npm run e2e -- -g "two players full flow"
+```
+
+### TURN
+
+Прямой WebRTC при симметричном NAT или срезанном UDP без TURN не поднимается (тогда игра идёт через реле Nostr). TURN включается переменными сборки — все три обязательны, иначе используются только STUN:
+
+| Переменная | Пример |
+|---|---|
+| `VITE_TURN_URLS` | `turns:turn.example.com:443?transport=tcp,turn:turn.example.com:443?transport=tcp,turn:turn.example.com:3478` |
+| `VITE_TURN_USERNAME` | логин |
+| `VITE_TURN_CREDENTIAL` | пароль |
+
+Локально — файл `.env.local` (образец в [.env.example](.env.example)); для публикации — секреты репозитория GitHub с теми же именами (их читает [deploy.yml](.github/workflows/deploy.yml)). Первым ставьте `turns:…:443` — TLS на 443 похож на обычный HTTPS и лучше проходит DPI.
+
+**Компромисс:** логин и пароль TURN попадают в статический бандл и видны любому, кто откроет сайт. Для игры с друзьями это приемлемо: худшее — кто-то израсходует лимит бесплатного TURN. Если лимит начнут выбирать — сменить пароль в кабинете TURN и в секретах.
+
+Списки реле Nostr (сигналинг и путь B) — в [src/net/relays.ts](src/net/relays.ts), с датой и результатом проверки доступности из России.
+
 ## Публикация
 
 Каждый push в `main` → GitHub Actions ([.github/workflows/deploy.yml](.github/workflows/deploy.yml)) проверяет типы, гоняет тесты, собирает и выкладывает на GitHub Pages. Подробно — [docs/deploy.md](docs/deploy.md).

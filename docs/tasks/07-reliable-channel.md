@@ -25,7 +25,7 @@ export class MemoryNetwork {                       // для тестов, бе�
   random: () => number;                            // подменяемый ГПСЧ для drop/duplicate
 }
 // reliable.ts
-export interface ReliableOptions { resendMs?: number /*1000*/; heartbeatMs?: number /*2000*/; offlineAfterMs?: number /*6000*/ }
+export interface ReliableOptions { resendMs?: number /*1000*/; heartbeatMs?: number /*4000*/; offlineAfterMs?: number /*15000*/ } // задача 14
 export class ReliableChannel {
   constructor(transport: Transport, opts?: ReliableOptions);
   readonly selfId: PeerId;

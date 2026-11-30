@@ -19,15 +19,22 @@
 export function createTrysteroTransport(roomId: string): Transport;
 //  import { joinRoom, selfId } from 'trystero/nostr';
 //  joinRoom({ appId: 'durak-p2p-v1', password: roomId,
-//             rtcConfig: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] } }, roomId)
+//             rtcConfig: { iceServers: iceServers() },        // iceServers.ts: STUN + TURN из env (задача 14)
+//             relayConfig: { urls: SIGNAL_RELAYS } }, roomId) // relays.ts (задача 14)
+//  diag() → { ice: { [peer]: 'srflx/relay' … } } — тип выбранной пары ICE для ?debug=net
 //  одно действие makeAction('m') с бинарными данными; onPeerJoin/onPeerLeave → onPeer
 // nostrTransport.ts — B
 export const NOSTR_KIND = 25051;                   // ephemeral-диапазон, реле не хранят
-export const DEFAULT_RELAYS = ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net'];
+// Реле по умолчанию — DATA_RELAYS из relays.ts (задача 14).
+export const PING_MS = 5000, LEAVE_MS = 20_000;     // ping и leave после тишины
+export const STALL_MS = 15_000;                     // нет своего эха → реле переподключается, backoff 1→2→4…≤30 с
 export interface RelayPool {                        // подменяется в тестах
   publish(relays: string[], event: object): void;
-  subscribe(relays: string[], filter: object, onEvent: (ev: { content: string; tags: string[][] }) => void): { close(): void };
+  subscribe(relays: string[], filter: object, onEvent: (ev: RelayEvent) => void): { close(): void };
+  close(relays: string[]): void;
 }
+//  подписка на каждое реле отдельно; публикация во все, кроме переподключающихся;
+//  diag() → { relays: [{ url, state: 'ok' | 'reconnecting', echoAgoSec }] }
 export function createNostrTransport(opts: { roomId: string; selfId: PeerId; key: CryptoKey;
   relays?: string[]; pool?: RelayPool /* по умолчанию SimplePool из nostr-tools */ }): Transport;
 // hybridTransport.ts
@@ -35,7 +42,7 @@ export interface HybridTransport extends Transport {
   pathOf(peer: PeerId): 'direct' | 'relay' | null;
   onPathChange(cb: (peer: PeerId, path: 'direct' | 'relay' | null) => void): () => void;
 }
-export function createHybridTransport(direct: Transport, relay: Transport, opts?: { fallbackMs?: number /*6000*/ }): HybridTransport;
+export function createHybridTransport(direct: Transport, relay: Transport, opts?: { fallbackMs?: number /*4000*/ }): HybridTransport;
 // localTransport.ts — для e2e и отладки в соседних вкладках
 export function createLocalTransport(roomId: string): Transport; // BroadcastChannel('durak:'+roomId), ping 1 c, leave через 4 c тишины
 // connect.ts

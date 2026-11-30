@@ -102,7 +102,7 @@ describe('room host/client', () => {
     room = makeRoom(3);
     await room.settle();
     room.clients[1]!.session.close();
-    await vi.advanceTimersByTimeAsync(7000);
+    await vi.advanceTimersByTimeAsync(16_000);
     await room.settle();
     room.host.session.startGame();
     await room.settle();

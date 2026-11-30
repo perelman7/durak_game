@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { connectRoom, netModeFromUrl } from '../net/connect';
 import type { HybridTransport } from '../net/hybridTransport';
 import { parseHash } from '../net/roomId';
+import type { NetDiag } from '../net/transport';
 
 // Подключения идут строго по очереди: StrictMode монтирует эффект дважды,
 // а в одну комнату Trystero нельзя войти, пока прошлый вход не закрыт.
@@ -15,6 +16,19 @@ export function NetDebug() {
   const [error, setError] = useState<string | null>(null);
   const [, setTick] = useState(0);
   const [log, setLog] = useState<string[]>([]);
+  const [diag, setDiag] = useState<NetDiag>({});
+
+  useEffect(() => {
+    if (!t) return;
+    let alive = true;
+    const poll = () => void t.diag?.().then((d) => alive && setDiag(d), () => {});
+    poll();
+    const iv = setInterval(poll, 1000);
+    return () => {
+      alive = false;
+      clearInterval(iv);
+    };
+  }, [t]);
 
   useEffect(() => {
     let tr: HybridTransport | null = null;
@@ -59,9 +73,23 @@ export function NetDebug() {
           [...new Set(t.peers())].map((p) => (
             <li key={p}>
               {p} — {t.pathOf(p) ?? 'null'}
+              {diag.ice?.[p] && <span data-testid="ice"> · ICE {diag.ice[p]}</span>}
             </li>
           ))}
       </ul>
+      {diag.relays && diag.relays.length > 0 && (
+        <>
+          <h3>реле пути B</h3>
+          <ul data-testid="relays">
+            {diag.relays.map((r) => (
+              <li key={r.url}>
+                {r.url.replace('wss://', '')} — {r.state === 'ok' ? 'ok' : 'переподключение'} · эхо{' '}
+                {r.echoAgoSec === null ? 'не было' : `${r.echoAgoSec} с назад`}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <button onClick={sendAll}>отправить привет всем</button>
       <h3>лог</h3>
       <pre>{log.join('\n')}</pre>

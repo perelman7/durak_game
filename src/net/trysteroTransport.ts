@@ -1,8 +1,36 @@
 import { joinRoom } from 'trystero';
+import { iceServers } from './iceServers';
+import { SIGNAL_RELAYS } from './relays';
 import type { PeerId, Transport } from './transport';
 
+interface StatRow {
+  type: string;
+  selectedCandidatePairId?: string;
+  selected?: boolean;
+  nominated?: boolean;
+  state?: string;
+  localCandidateId?: string;
+  remoteCandidateId?: string;
+  candidateType?: string;
+}
+
+/** Тип выбранной пары ICE-кандидатов: `local/remote` (host / srflx / prflx / relay). */
+export async function selectedCandidatePair(pc: RTCPeerConnection): Promise<string> {
+  const stats = await pc.getStats();
+  const rows: StatRow[] = [];
+  stats.forEach((r: StatRow) => rows.push(r));
+  const byId = (id?: string) => (id ? (stats.get(id) as StatRow | undefined) : undefined);
+  const pairId = rows.find((r) => r.type === 'transport' && r.selectedCandidatePairId)?.selectedCandidatePairId;
+  // Firefox не заполняет transport.selectedCandidatePairId — ищем пару с selected/nominated.
+  const pair =
+    byId(pairId) ??
+    rows.find((r) => r.type === 'candidate-pair' && (r.selected || (r.nominated && r.state === 'succeeded')));
+  if (!pair) return '—';
+  const type = (id?: string) => byId(id)?.candidateType ?? '?';
+  return `${type(pair.localCandidateId)}/${type(pair.remoteCandidateId)}`;
+}
+
 export const APP_ID = 'durak-p2p-v1';
-const STUN = 'stun:stun.l.google.com:19302';
 
 // Trystero не даёт войти в комнату повторно, пока не завершился leave() прошлого входа.
 const leaving = new Map<string, Promise<void>>();
@@ -20,7 +48,9 @@ export async function createTrysteroTransport(roomId: string): Promise<Transport
       password: roomId,
       // Без постоянной идентичности: соседние вкладки — разные пиры.
       identity: 'none',
-      rtcConfig: { iceServers: [{ urls: STUN }] },
+      rtcConfig: { iceServers: iceServers() },
+      // Явный список: дефолтные реле Trystero частично не открываются из России.
+      relayConfig: { urls: SIGNAL_RELAYS },
     },
     roomId,
   );
@@ -75,6 +105,16 @@ export async function createTrysteroTransport(roomId: string): Promise<Transport
       return () => void peerCbs.delete(cb);
     },
     peers: () => (closed ? [] : [...peers]),
+    async diag() {
+      const ice: Record<PeerId, string> = {};
+      const info = closed ? {} : room.getPeers();
+      await Promise.all(
+        Object.entries(info).map(async ([id, p]) => {
+          ice[id] = p.connection ? await selectedCandidatePair(p.connection).catch(() => 'ошибка') : 'нет соединения';
+        }),
+      );
+      return { ice };
+    },
     close() {
       if (closed) return;
       closed = true;

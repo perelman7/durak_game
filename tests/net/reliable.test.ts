@@ -130,7 +130,9 @@ describe('ReliableChannel', () => {
     expect(a.isOnline('b')).toBe(true);
 
     net.setLink('a', 'b', { down: true });
-    vi.advanceTimersByTime(6000);
+    vi.advanceTimersByTime(12_000);
+    expect(a.isOnline('b')).toBe(true); // слабая сеть: 12 с тишины — ещё не offline
+    vi.advanceTimersByTime(3000);
     expect(a.isOnline('b')).toBe(false);
     expect(events.at(-1)).toEqual(['b', false]);
 

@@ -1,4 +1,4 @@
-import type { PeerId, Transport } from './transport';
+import type { NetDiag, PeerId, Transport } from './transport';
 
 export type Path = 'direct' | 'relay' | null;
 
@@ -33,7 +33,7 @@ export function createHybridTransport(
   relay: Transport,
   opts: { fallbackMs?: number } = {},
 ): HybridTransport {
-  const fallbackMs = opts.fallbackMs ?? 6000;
+  const fallbackMs = opts.fallbackMs ?? 4000;
   const selfId = direct.selfId;
   const states = new Map<PeerId, PeerState>();
   const msgCbs = new Set<(from: PeerId, data: Uint8Array) => void>();
@@ -118,6 +118,10 @@ export function createHybridTransport(
       return () => void pathCbs.delete(cb);
     },
     pathOf: (peer) => states.get(peer)?.path ?? null,
+    async diag(): Promise<NetDiag> {
+      const [a, b] = await Promise.all([direct.diag?.(), relay.diag?.()]);
+      return { ice: a?.ice, relays: b?.relays };
+    },
     peers: () => [...states].filter(([, s]) => s.path !== null).map(([p]) => p),
     close() {
       if (closed) return;

@@ -1,23 +1,36 @@
 import { SimplePool } from 'nostr-tools/pool';
-import { finalizeEvent, generateSecretKey } from 'nostr-tools/pure';
+import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { decrypt, deriveTopic, encrypt, fromB64, toB64, utf8 } from './crypto';
-import type { PeerId, Transport } from './transport';
+import { DATA_RELAYS } from './relays';
+import type { NetDiag, PeerId, RelayHealth, Transport } from './transport';
 
 /** Ephemeral-диапазон (20000–29999): реле пересылают, но не хранят. */
 export const NOSTR_KIND = 25051;
-export const DEFAULT_RELAYS = ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net'];
+
+export interface RelayEvent {
+  content: string;
+  tags: string[][];
+  id?: string;
+  pubkey?: string;
+}
 
 export interface RelayPool {
   publish(relays: string[], event: object): void;
   subscribe(
     relays: string[],
     filter: object,
-    onEvent: (ev: { content: string; tags: string[][] }) => void,
+    onEvent: (ev: RelayEvent) => void,
   ): { close(): void };
+  /** Закрыть соединения с этими реле (следующая subscribe откроет новое). */
+  close(relays: string[]): void;
 }
 
-const PING_MS = 3000;
-const LEAVE_MS = 12_000;
+export const PING_MS = 5000;
+export const LEAVE_MS = 20_000;
+/** Нет своего эха дольше — реле считаем «замёрзшим» (ТСПУ может молча остановить WebSocket). */
+export const STALL_MS = 15_000;
+export const BACKOFF_START_MS = 1000;
+export const BACKOFF_MAX_MS = 30_000;
 const SWEEP_MS = 1000;
 const REPLY_PING_MS = 1000;
 
@@ -43,6 +56,9 @@ function defaultPool(): RelayPool {
     subscribe(relays, filter, onEvent) {
       const sub = pool.subscribe(relays, filter as Parameters<SimplePool['subscribe']>[1], { onevent: onEvent });
       return { close: () => sub.close() };
+    },
+    close(relays) {
+      pool.close(relays);
     },
   };
 }
@@ -71,16 +87,71 @@ export function createNostrTransport(opts: {
   pool?: RelayPool;
 }): Transport {
   const { selfId, key } = opts;
-  const relays = opts.relays ?? DEFAULT_RELAYS;
   const pool = opts.pool ?? defaultPool();
   const sk = generateSecretKey();
+  const pubkey = getPublicKey(sk);
   const msgCbs = new Set<(from: PeerId, data: Uint8Array) => void>();
   const peerCbs = new Set<(peer: PeerId, event: 'join' | 'leave') => void>();
   const lastSeen = new Map<PeerId, number>();
   const seenEvents = new Set<string>();
   let closed = false;
-  let sub: { close(): void } | undefined;
+  let topic: string | undefined;
   const topicP = roomTopic(opts.roomId);
+
+  /** Сторожевой таймер по каждому реле: своё событие, вернувшееся через подписку, — «эхо». */
+  interface RelayState {
+    url: string;
+    sub?: { close(): void };
+    /** Отсчёт застоя: время последнего эха или (пере)подписки. */
+    aliveAt: number;
+    /** Время последнего эха (для диагностики). */
+    echoAt: number | null;
+    retryTimer?: ReturnType<typeof setTimeout>;
+    /** Номер следующей попытки переподписки (для backoff), сбрасывается эхом. */
+    attempt: number;
+  }
+  const relayStates: RelayState[] = [...new Set(opts.relays ?? DATA_RELAYS)].map((url) => ({
+    url,
+    aliveAt: Date.now(),
+    echoAt: null,
+    attempt: 0,
+  }));
+  const reconnecting = (r: RelayState) => r.retryTimer !== undefined;
+
+  function subscribeRelay(r: RelayState): void {
+    if (closed || topic === undefined) return;
+    r.aliveAt = Date.now();
+    r.sub = pool.subscribe(
+      [r.url],
+      { kinds: [NOSTR_KIND], '#t': [topic], since: Math.floor(Date.now() / 1000) - 10 },
+      (ev) => {
+        if (closed) return;
+        if (ev.pubkey === pubkey) {
+          r.aliveAt = r.echoAt = Date.now();
+          r.attempt = 0;
+          return; // свои события обрабатывать не нужно
+        }
+        void handle(ev);
+      },
+    );
+  }
+
+  function checkStalls(): void {
+    const now = Date.now();
+    for (const r of relayStates) {
+      if (reconnecting(r) || r.sub === undefined || now - r.aliveAt < STALL_MS) continue;
+      r.sub.close();
+      r.sub = undefined;
+      pool.close([r.url]);
+      const delay = Math.min(BACKOFF_START_MS * 2 ** r.attempt, BACKOFF_MAX_MS);
+      r.attempt++;
+      r.retryTimer = setTimeout(() => {
+        r.retryTimer = undefined;
+        subscribeRelay(r);
+        ping(); // не ждать PING_MS: эхо покажет, ожило ли реле
+      }, delay);
+    }
+  }
 
   const emitPeer = (peer: PeerId, ev: 'join' | 'leave') => {
     for (const cb of [...peerCbs]) cb(peer, ev);
@@ -96,17 +167,18 @@ export function createNostrTransport(opts: {
   };
 
   async function publish(env: Envelope): Promise<void> {
-    const topic = await topicP;
+    const t = await topicP;
     const content = toB64(await encrypt(key, utf8(JSON.stringify(env))));
     if (closed) return;
     const event = finalizeEvent(
-      { kind: NOSTR_KIND, created_at: Math.floor(Date.now() / 1000), tags: [['t', topic]], content },
+      { kind: NOSTR_KIND, created_at: Math.floor(Date.now() / 1000), tags: [['t', t]], content },
       sk,
     );
-    pool.publish(relays, event);
+    const targets = relayStates.filter((r) => !reconnecting(r)).map((r) => r.url);
+    if (targets.length) pool.publish(targets, event);
   }
 
-  async function handle(ev: { content: string; tags: string[][]; id?: string }): Promise<void> {
+  async function handle(ev: RelayEvent): Promise<void> {
     if (closed) return;
     if (ev.id) {
       if (seenEvents.has(ev.id)) return;
@@ -142,13 +214,10 @@ export function createNostrTransport(opts: {
   }
 
 
-  void topicP.then((topic) => {
+  void topicP.then((t) => {
     if (closed) return;
-    sub = pool.subscribe(
-      relays,
-      { kinds: [NOSTR_KIND], '#t': [topic], since: Math.floor(Date.now() / 1000) - 10 },
-      (ev) => void handle(ev),
-    );
+    topic = t;
+    for (const r of relayStates) subscribeRelay(r);
     ping();
   });
 
@@ -161,6 +230,7 @@ export function createNostrTransport(opts: {
         emitPeer(peer, 'leave');
       }
     }
+    checkStalls();
   }, SWEEP_MS);
 
   return {
@@ -178,13 +248,25 @@ export function createNostrTransport(opts: {
       return () => void peerCbs.delete(cb);
     },
     peers: () => (closed ? [] : [...lastSeen.keys()]),
+    async diag(): Promise<NetDiag> {
+      const now = Date.now();
+      const relays: RelayHealth[] = relayStates.map((r) => ({
+        url: r.url,
+        state: reconnecting(r) ? 'reconnecting' : 'ok',
+        echoAgoSec: r.echoAt === null ? null : Math.round((now - r.echoAt) / 1000),
+      }));
+      return { relays };
+    },
     close() {
       if (closed) return;
       closed = true;
       clearInterval(pingTimer);
       clearInterval(sweepTimer);
       clearTimeout(replyTimer);
-      sub?.close();
+      for (const r of relayStates) {
+        clearTimeout(r.retryTimer);
+        r.sub?.close();
+      }
       lastSeen.clear();
     },
   };

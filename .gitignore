@@ -3,3 +3,6 @@ dist
 .playwright
 test-results
 playwright-report
+.env
+.env.local
+.env.*.local
