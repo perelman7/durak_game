@@ -10,8 +10,10 @@ interface Props {
   table: TablePair[];
   /** cardId → соперник, который только что положил карту (прилетает от его места). */
   placedBy: Map<string, string>;
-  /** Неотбитые карты подсвечены как цели защиты. */
-  targetable: boolean;
+  /** Индексы пар, которые активная карта может побить, — подсвечены. */
+  targets: ReadonlySet<number>;
+  /** Тап по неотбитой паре — попытка отбиться выбранной картой. */
+  pairClickable: boolean;
   /** Сюда сейчас можно бросить карту (подкинуть/перевести). */
   canDrop: boolean;
   /** Индекс пары под перетаскиваемой картой. */
@@ -20,7 +22,7 @@ interface Props {
   onTable: () => void;
 }
 
-export function TableArea({ table, placedBy, targetable, canDrop, hoverPair, onPair, onTable }: Props) {
+export function TableArea({ table, placedBy, targets, pairClickable, canDrop, hoverPair, onPair, onTable }: Props) {
   return (
     <div
       className={'table-area' + (canDrop ? ' droppable' : '')}
@@ -36,13 +38,13 @@ export function TableArea({ table, placedBy, targetable, canDrop, hoverPair, onP
           <motion.div
             layout="position"
             key={cardId(p.attack)}
-            className={'pair' + (open && targetable ? ' target' : '') + (hoverPair === i ? ' hover' : '')}
+            className={'pair' + (open && targets.has(i) ? ' target' : '') + (hoverPair === i ? ' hover' : '')}
             data-pair={i}
             data-testid={`table-pair-${i}`}
             data-open={open ? '1' : undefined}
             transition={{ type: 'spring', stiffness: 300, damping: 30 }}
             onClick={(e) => {
-              if (open && targetable) {
+              if (open && pairClickable) {
                 e.stopPropagation();
                 onPair(i);
               }

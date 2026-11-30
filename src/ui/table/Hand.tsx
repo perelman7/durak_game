@@ -31,8 +31,8 @@ export interface Point {
 }
 
 export interface DragHandlers {
-  /** Карта тащится: координаты указателя (viewport) или null — отпустили. */
-  onDragMove: (id: string, p: Point | null) => void;
+  /** Карта тащится: координаты указателя (viewport) или null — отпустили; cardRect — где сейчас карта. */
+  onDragMove: (id: string, p: Point | null, cardRect?: DOMRect) => void;
   /** Карту отпустили. true — ход принят, карта остаётся там, куда её бросили, пока не придёт новый стол. */
   onDrop: (id: string, p: Point, cardRect: DOMRect) => Promise<boolean>;
 }
@@ -139,7 +139,13 @@ function HandCard({ card, rotate, lift, marginLeft, selected, playable, delay, o
         whileDrag={{ scale: 1.12 }}
         onTap={() => onToggle(id)}
         onDragStart={() => setDragging(true)}
-        onDrag={(_, info) => onDragMove(id, { x: info.point.x - window.scrollX, y: info.point.y - window.scrollY })}
+        onDrag={(_, info) =>
+          onDragMove(
+            id,
+            { x: info.point.x - window.scrollX, y: info.point.y - window.scrollY },
+            inner.current?.querySelector('[data-card-id]')?.getBoundingClientRect(),
+          )
+        }
         onDragEnd={async (_, info) => {
           onDragMove(id, null);
           const p = { x: info.point.x - window.scrollX, y: info.point.y - window.scrollY };

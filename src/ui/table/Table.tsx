@@ -1,10 +1,12 @@
 import { AnimatePresence, motion, MotionConfig, useReducedMotion } from 'motion/react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { cardId } from '../../game/cards';
+import { cardId, type Card as CardT } from '../../game/cards';
 import type { ActionError } from '../../game/types';
 import type { RoomSession, RoomSnapshot } from '../../room/session';
 import { MenuButton } from '../MenuButton';
-import { attackOk, buttonsFor, playableCards, transferOk, type UiButton } from './actions';
+import { attackOk, buttonsFor, defendTargets, playableCards, transferOk, type UiButton } from './actions';
+import { cardLabel } from './Card';
+import { pickDropTarget, type DropPair, type DropResult } from './dropTarget';
 import { ActionBar } from './ActionBar';
 import { AnchorCtx, makeAnchors } from './anchors';
 import { DeckPile } from './DeckPile';
@@ -31,6 +33,7 @@ const ERRORS: Record<ActionError, string> = {
   'cannot-pass': 'Нельзя: сначала подкиньте или дождитесь',
 };
 const TOAST_MS = 1500;
+const NO_TARGETS: ReadonlySet<number> = new Set();
 
 interface TableProps {
   session: RoomSession;
@@ -101,15 +104,35 @@ function TableInner({ session, snapshot, onMenu }: TableProps) {
     [session, say],
   );
 
+  // Активная карта — та, что тащим, иначе единственная выбранная. Подсвечиваем только пары, которые она бьёт.
+  const [dragId, setDragId] = useState<string | null>(null);
+  const activeId = dragId ?? (selected.length === 1 ? selected[0]! : null);
+  const activeCard = useMemo(() => view.hand.find((c) => cardId(c) === activeId) ?? null, [view.hand, activeId]);
+  const targets = useMemo(
+    () => (isDefender && !view.taking && activeCard ? defendTargets(view, activeCard) : NO_TARGETS),
+    [view, isDefender, activeCard],
+  );
+  const notBeats = useCallback(
+    (index: number) => {
+      const p = view.table[index];
+      say(p ? `Эта карта не бьёт ${cardLabel(p.attack)}` : 'Нельзя');
+    },
+    [view.table, say],
+  );
+
   const onPair = useCallback(
     (index: number) => {
       if (selected.length !== 1) {
         say(selected.length === 0 ? 'Выберите карту, чтобы отбиться' : 'Отбивайтесь одной картой');
         return;
       }
+      if (!targets.has(index)) {
+        notBeats(index);
+        return;
+      }
       void run({ type: 'defend', attackIndex: index, card: selectedCards[0]! });
     },
-    [selected, selectedCards, run, say],
+    [selected, selectedCards, targets, run, say, notBeats],
   );
 
   const canAttack = !isDefender && attackOk(view, selectedCards);
@@ -127,37 +150,46 @@ function TableInner({ session, snapshot, onMenu }: TableProps) {
   );
 
   // ---- перетаскивание ----
-  const [dragId, setDragId] = useState<string | null>(null);
   const [hoverPair, setHoverPair] = useState<number | null>(null);
-  const dropTarget = (p: Point): { pair: number | null; table: boolean } => {
-    const els = document.elementsFromPoint(p.x, p.y);
-    const pairEl = els.find((e) => e instanceof HTMLElement && e.dataset.pair !== undefined && e.dataset.open) as
-      | HTMLElement
-      | undefined;
-    const table = els.some((e) => e instanceof HTMLElement && (e.dataset.drop === 'table' || e.classList.contains('center')));
-    return { pair: pairEl ? Number(pairEl.dataset.pair) : null, table };
+  /** Цель броска по прямоугольнику карты: пары защиты (валидные для card) и стол. */
+  const dropTarget = (card: CardT, p: Point, cardRect: DOMRect | undefined): DropResult => {
+    const root = rootRef.current;
+    const tableEl = root?.querySelector<HTMLElement>('[data-drop="table"]') ?? null;
+    const rect = cardRect ?? new DOMRect(p.x, p.y, 0, 0);
+    const valid = isDefender && !view.taking ? defendTargets(view, card) : NO_TARGETS;
+    const pairs: DropPair[] = [];
+    if (isDefender && !view.taking) {
+      root?.querySelectorAll<HTMLElement>('[data-pair][data-open]').forEach((el) => {
+        const index = Number(el.dataset.pair);
+        pairs.push({ index, rect: el.getBoundingClientRect(), valid: valid.has(index) });
+      });
+    }
+    return pickDropTarget(rect, p, pairs, tableEl?.getBoundingClientRect() ?? null);
   };
   const onDragMove = useCallback(
-    (id: string, p: Point | null) => {
+    (id: string, p: Point | null, cardRect?: DOMRect) => {
       setDragId(p ? id : null);
-      const pair = p && isDefender && !view.taking ? dropTarget(p).pair : null;
+      const card = view.hand.find((c) => cardId(c) === id);
+      const pair = p && card && isDefender && !view.taking ? dropTarget(card, p, cardRect).pair : null;
       setHoverPair((h) => (h === pair ? h : pair));
     },
-    [isDefender, view.taking],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isDefender, view],
   );
   const onDrop = useCallback(
     async (id: string, p: Point, rect: DOMRect): Promise<boolean> => {
       setHoverPair(null);
       const card = view.hand.find((c) => cardId(c) === id);
       if (!card) return false;
-      const { pair, table } = dropTarget(p);
+      const { pair, blocked, table } = dropTarget(card, p, rect);
       // перетащили выбранную карту — играем весь выбор, иначе только её
       const group = selected.includes(id) ? selectedCards : [card];
       let action: UiButton['action'] = null;
       if (isDefender) {
-        if (pair !== null && !view.taking) action = { type: 'defend', attackIndex: pair, card };
+        if (pair !== null) action = { type: 'defend', attackIndex: pair, card };
         else if (table && transferOk(view, group)) action = { type: 'transfer', cards: group };
         else if (table && transferOk(view, [card])) action = { type: 'transfer', cards: [card] };
+        else if (blocked !== null) notBeats(blocked);
         else if (table) say(view.taking ? 'Вы уже берёте' : 'Бросьте на карту, которую бьёте');
       } else if (table || pair !== null) {
         if (attackOk(view, group)) action = { type: 'attack', cards: group };
@@ -175,7 +207,8 @@ function TableInner({ session, snapshot, onMenu }: TableProps) {
       setSelected([]);
       return true;
     },
-    [view, selected, selectedCards, isDefender, session, say],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [view, selected, selectedCards, isDefender, session, say, notBeats],
   );
 
   // ---- анимации по событиям ----
@@ -276,7 +309,8 @@ function TableInner({ session, snapshot, onMenu }: TableProps) {
           <TableArea
             table={view.table}
             placedBy={placedBy}
-            targetable={isDefender && !view.taking && (dragId !== null || selected.length === 1)}
+            targets={targets}
+            pairClickable={isDefender && !view.taking && selected.length > 0}
             canDrop={canAttack || (dragId !== null && !isDefender && playable.has(dragId))}
             hoverPair={hoverPair}
             onPair={onPair}

@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { viewFor, type PlayerView } from '../../src/game/view';
 import type { LobbyInfo } from '../../src/room/protocol';
 import { SnapshotStore, type RoomSession, type RoomSnapshot } from '../../src/room/session';
 import { GameOver } from '../../src/ui/table/GameOver';
 import { Table } from '../../src/ui/table/Table';
+import { TableArea } from '../../src/ui/table/TableArea';
 import { card, stateFrom, type StateSpec } from '../game/helpers';
 
 function fakeSession(snap: RoomSnapshot): RoomSession {
@@ -104,6 +105,33 @@ describe('Table', () => {
     act(() => screen.getByRole('button', { name: 'Меню' }).click());
     act(() => screen.getByRole('button', { name: 'Выйти' }).click());
     expect(onMenu).toHaveBeenCalledOnce();
+  });
+
+  it('TableArea highlights only target pairs; tap on any open pair goes to onPair', () => {
+    const onPair = vi.fn();
+    const table = [
+      { attack: card('7D'), defense: null },
+      { attack: card('9H'), defense: null },
+      { attack: card('8C'), defense: card('9C') },
+    ];
+    render(
+      <TableArea
+        table={table}
+        placedBy={new Map()}
+        targets={new Set([1])}
+        pairClickable
+        canDrop={false}
+        hoverPair={null}
+        onPair={onPair}
+        onTable={() => {}}
+      />,
+    );
+    const targeted = [0, 1, 2].filter((i) => screen.getByTestId(`table-pair-${i}`).classList.contains('target'));
+    expect(targeted).toEqual([1]);
+    fireEvent.click(screen.getByTestId('table-pair-0'));
+    expect(onPair).toHaveBeenCalledWith(0);
+    fireEvent.click(screen.getByTestId('table-pair-2'));
+    expect(onPair).toHaveBeenCalledTimes(1);
   });
 
   it('defender sees «Беру»', () => {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cardId } from '../../src/game/cards';
 import { legalActionsFromView } from '../../src/game/legal';
 import { viewFor } from '../../src/game/view';
-import { attackOk, buttonsFor, playableCards } from '../../src/ui/table/actions';
+import { attackOk, buttonsFor, defendTargets, playableCards } from '../../src/ui/table/actions';
 import { card, stateFrom, type StateSpec } from '../game/helpers';
 
 const kinds = (spec: StateSpec, me: string, selected: string[] = []) =>
@@ -95,5 +95,44 @@ describe('playableCards', () => {
       if (a.type === 'defend') expected.add(cardId(a.card));
     }
     expect(playableCards(v)).toEqual(expected);
+  });
+});
+
+describe('defendTargets', () => {
+  // на столе 7♠, 9♥, К♦; козырь ♣; защищается b
+  const spec: StateSpec = {
+    hands: { a: ['6H', '6S'], b: ['8S', 'AH', '6C', '6D', 'QC'], c: ['9D'] },
+    trump: 'C',
+    deck: ['7C'],
+    table: [
+      ['7S', null],
+      ['9H', null],
+      ['KD', null],
+    ],
+  };
+  const t = (sp: StateSpec, me: string, c: string) => [...defendTargets(viewFor(stateFrom(sp), me), card(c))].sort();
+
+  it('same suit higher', () => {
+    expect(t(spec, 'b', '8S')).toEqual([0]);
+    expect(t(spec, 'b', 'AH')).toEqual([1]);
+  });
+  it('trump beats every non-trump', () => {
+    expect(t(spec, 'b', '6C')).toEqual([0, 1, 2]);
+  });
+  it('nothing to beat', () => {
+    expect(t(spec, 'b', '6D')).toEqual([]);
+  });
+  it('trump vs trump: only higher', () => {
+    const sp = { ...spec, table: [['10C', null], ['7S', null]] as StateSpec['table'] };
+    expect(t(sp, 'b', '6C')).toEqual([1]);
+    expect(t(sp, 'b', 'QC')).toEqual([0, 1]);
+  });
+  it('beaten pairs excluded', () => {
+    const sp = { ...spec, table: [['7S', '10S'], ['9H', null]] as StateSpec['table'] };
+    expect(t(sp, 'b', '6C')).toEqual([1]);
+  });
+  it('taking or not defender → empty', () => {
+    expect(t({ ...spec, taking: true }, 'b', '6C')).toEqual([]);
+    expect(t(spec, 'a', '6H')).toEqual([]);
   });
 });

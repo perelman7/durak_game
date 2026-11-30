@@ -1,4 +1,4 @@
-import { cardId, type Card } from '../../game/cards';
+import { cardId, sameCard, type Card } from '../../game/cards';
 import { legalActionsFromView } from '../../game/legal';
 import type { Action } from '../../game/types';
 import type { PlayerView } from '../../game/view';
@@ -20,6 +20,13 @@ export function playableCards(view: PlayerView): Set<string> {
     if (a.type === 'attack' || a.type === 'transfer') a.cards.forEach((c) => out.add(cardId(c)));
     else if (a.type === 'defend') out.add(cardId(a.card));
   }
+  return out;
+}
+
+/** Индексы пар, которые card может побить (пусто, если я не защищаюсь или уже беру). */
+export function defendTargets(view: PlayerView, card: Card): Set<number> {
+  const out = new Set<number>();
+  for (const a of legalActionsFromView(view)) if (a.type === 'defend' && sameCard(a.card, card)) out.add(a.attackIndex);
   return out;
 }
 
