@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { finalizeEvent, generateSecretKey } from 'nostr-tools/pure';
 import { deriveKey, encrypt, sha256, toB64, toHex, utf8 } from '../../src/net/crypto';
-import { createNostrTransport, NOSTR_KIND, roomTopic, STALL_MS, type RelayPool } from '../../src/net/nostrTransport';
+import { createNostrTransport, NOSTR_KIND, PROBE_MS, roomTopic, STALL_MS, type RelayPool } from '../../src/net/nostrTransport';
 import type { Transport } from '../../src/net/transport';
 
 type Ev = { content: string; tags: string[][]; kind?: number; id?: string; pubkey?: string };
@@ -47,6 +47,14 @@ class FakePool implements RelayPool {
 
   close(relays: string[]): void {
     for (const relay of relays) this.closed.push({ relay, at: Date.now() });
+  }
+}
+
+class FakeDoc extends EventTarget {
+  visibilityState: DocumentVisibilityState = 'visible';
+  set(v: DocumentVisibilityState): void {
+    this.visibilityState = v;
+    this.dispatchEvent(new Event('visibilitychange'));
   }
 }
 
@@ -208,11 +216,11 @@ describe('nostr transport', () => {
   describe('relay watchdog', () => {
     afterEach(() => vi.useRealTimers());
 
-    async function start(ids: string[]) {
+    async function start(ids: string[], doc?: FakeDoc) {
       vi.useFakeTimers({ toFake: [...FAKE] });
       const pool = new FakePool();
       const key = await deriveKey(ROOM);
-      const ts = ids.map((id) => createNostrTransport({ roomId: ROOM, selfId: id, key, pool, relays: [R1, R2] }));
+      const ts = ids.map((id) => createNostrTransport({ roomId: ROOM, selfId: id, key, pool, relays: [R1, R2], doc }));
       open.push(...ts);
       await vi.waitFor(() => expect(pool.subs.size).toBe(2 * ids.length), { interval: 5 });
       await advance(100, 100);
@@ -293,6 +301,31 @@ describe('nostr transport', () => {
         await advance(1000);
       }
       expect(pool.closed.map((c) => c.relay)).toEqual([R2]);
+    });
+
+    it('tab return probes relays immediately', async () => {
+      const doc = new FakeDoc();
+      const { pool } = await start(['a'], doc);
+      await advance(5000);
+      pool.stalled.add(R2); // WebSocket умер, пока вкладка была в фоне
+      doc.set('hidden');
+      await advance(2000);
+      const backAt = Date.now();
+      doc.set('visible');
+      await advance(PROBE_MS + 1000);
+      // Через PROBE_MS, а не через STALL_MS.
+      expect(pool.closed.map((c) => c.relay)).toEqual([R2]);
+      expect(pool.closed[0]!.at - backAt).toBeLessThanOrEqual(PROBE_MS);
+    });
+
+    it('tab return keeps healthy relays', async () => {
+      const doc = new FakeDoc();
+      const { pool } = await start(['a'], doc);
+      await advance(5000);
+      doc.set('hidden');
+      doc.set('visible');
+      await advance(PROBE_MS + 1000);
+      expect(pool.closed).toEqual([]);
     });
 
     it('healthy relay untouched', async () => {

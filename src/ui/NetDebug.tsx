@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { connectRoom, netModeFromUrl } from '../net/connect';
+import { connectRoom, lastConnectBranch, netModeFromUrl } from '../net/connect';
 import type { HybridTransport } from '../net/hybridTransport';
 import { parseHash } from '../net/roomId';
 import type { NetDiag } from '../net/transport';
@@ -17,6 +17,7 @@ export function NetDebug() {
   const [, setTick] = useState(0);
   const [log, setLog] = useState<string[]>([]);
   const [diag, setDiag] = useState<NetDiag>({});
+  const [branch, setBranch] = useState<string | null>(null);
 
   useEffect(() => {
     if (!t) return;
@@ -40,6 +41,7 @@ export function NetDebug() {
       (x) => {
         if (dead) return x.close();
         tr = x;
+        setBranch(lastConnectBranch);
         setT(x);
         x.onPeer((p, e) => add(`${e} ${p}`));
         x.onPathChange((p, path) => add(`path ${p} → ${path}`));
@@ -65,6 +67,7 @@ export function NetDebug() {
       <h2>net debug</h2>
       <div>room: {roomId}</div>
       <div>mode: {mode}</div>
+      <div data-testid="branch">ветка: {branch ?? '…'}</div>
       <div data-testid="self">selfId: {t?.selfId ?? '…'}</div>
       {error && <div style={{ color: 'red' }}>ошибка: {error}</div>}
       <h3>пиры</h3>

@@ -194,6 +194,57 @@ describe('app routing', () => {
     expect(screen.getByText('abcd-efgh-jk')).toBeTruthy();
   });
 
+  it('resume closes the session and rejoins; banner until boot resolves', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      let resume!: () => void;
+      const onResume = (cb: () => void) => {
+        resume = cb;
+        return () => {};
+      };
+      const s1 = fakeSession(hostSnap([player('h', true, 'self')]));
+      const s2 = fakeSession(hostSnap([player('h', true, 'self')]));
+      let release!: (s: RoomSession) => void;
+      let calls = 0;
+      const boot = vi.fn(() => {
+        calls++;
+        if (calls === 1) return Promise.resolve(s1);
+        if (calls === 2) return Promise.reject(new Error('offline'));
+        return new Promise<RoomSession>((r) => (release = r));
+      });
+      location.hash = '#room=abcd-efgh-jk';
+      await act(async () => {
+        render(<App boot={boot} hasSeat={() => true} onResume={onResume} />);
+      });
+      expect(boot).toHaveBeenCalledTimes(1);
+
+      await act(async () => resume());
+      expect(s1.close).toHaveBeenCalledOnce();
+      expect(boot).toHaveBeenCalledTimes(2);
+      expect(boot).toHaveBeenLastCalledWith('abcd-efgh-jk', '', null);
+      expect(screen.getByText('Переподключение…')).toBeTruthy();
+      expect(screen.getByText('abcd-efgh-jk')).toBeTruthy(); // старый снимок на экране
+
+      // Второй resume во время переподключения — не дублирует.
+      await act(async () => resume());
+      expect(boot).toHaveBeenCalledTimes(2);
+
+      // Упал → повтор через 2 с.
+      await act(async () => vi.advanceTimersByTime(1900));
+      expect(boot).toHaveBeenCalledTimes(2);
+      await act(async () => vi.advanceTimersByTime(200));
+      expect(boot).toHaveBeenCalledTimes(3);
+      expect(screen.getByText('Переподключение…')).toBeTruthy();
+
+      await act(async () => release(s2));
+      expect(screen.queryByText('Переподключение…')).toBeNull();
+      await act(async () => s2.store.update({ denied: 'started' }));
+      expect(screen.getByText('Партия уже идёт')).toBeTruthy(); // показывается новая сессия
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('create flow makes room id after name', async () => {
     const s = fakeSession(hostSnap([player('h', true, 'self')]));
     const boot = vi.fn(async () => s);

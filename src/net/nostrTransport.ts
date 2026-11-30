@@ -32,6 +32,8 @@ export const LEAVE_MS = 20_000;
 export const STALL_MS = 15_000;
 export const BACKOFF_START_MS = 1000;
 export const BACKOFF_MAX_MS = 30_000;
+/** После возврата на вкладку: сколько ждать своё эхо, прежде чем переподключить реле. */
+export const PROBE_MS = 3000;
 const SWEEP_MS = 1000;
 const REPLY_PING_MS = 1000;
 
@@ -86,6 +88,8 @@ export function createNostrTransport(opts: {
   key: CryptoKey;
   relays?: string[];
   pool?: RelayPool;
+  /** Источник visibilitychange; по умолчанию document (если он есть). */
+  doc?: Pick<Document, 'visibilityState' | 'addEventListener' | 'removeEventListener'>;
 }): Transport {
   const { selfId, key } = opts;
   const pool = opts.pool ?? defaultPool();
@@ -140,22 +144,38 @@ export function createNostrTransport(opts: {
     );
   }
 
+  function restartRelay(r: RelayState): void {
+    if (reconnecting(r) || r.sub === undefined) return;
+    r.sub.close();
+    r.sub = undefined;
+    pool.close([r.url]);
+    const delay = Math.min(BACKOFF_START_MS * 2 ** r.attempt, BACKOFF_MAX_MS);
+    r.attempt++;
+    r.retryTimer = setTimeout(() => {
+      r.retryTimer = undefined;
+      subscribeRelay(r);
+      ping(); // не ждать PING_MS: эхо покажет, ожило ли реле
+    }, delay);
+  }
+
   function checkStalls(): void {
     const now = Date.now();
-    for (const r of relayStates) {
-      if (reconnecting(r) || r.sub === undefined || now - r.aliveAt < STALL_MS) continue;
-      r.sub.close();
-      r.sub = undefined;
-      pool.close([r.url]);
-      const delay = Math.min(BACKOFF_START_MS * 2 ** r.attempt, BACKOFF_MAX_MS);
-      r.attempt++;
-      r.retryTimer = setTimeout(() => {
-        r.retryTimer = undefined;
-        subscribeRelay(r);
-        ping(); // не ждать PING_MS: эхо покажет, ожило ли реле
-      }, delay);
-    }
+    for (const r of relayStates) if (now - r.aliveAt >= STALL_MS) restartRelay(r);
   }
+
+  // Возврат на вкладку: iOS мог убить WebSocket в фоне — проверяем эхо сразу, не ждём STALL_MS.
+  let probeTimer: ReturnType<typeof setTimeout> | undefined;
+  const doc = opts.doc ?? (typeof document === 'undefined' ? undefined : document);
+  const onVisibility = () => {
+    if (closed || doc?.visibilityState !== 'visible' || topic === undefined) return;
+    const since = Date.now();
+    clearTimeout(probeTimer);
+    ping();
+    probeTimer = setTimeout(() => {
+      for (const r of relayStates) if (r.echoAt === null || r.echoAt < since) restartRelay(r);
+    }, PROBE_MS);
+  };
+  doc?.addEventListener('visibilitychange', onVisibility);
 
   const emitPeer = (peer: PeerId, ev: 'join' | 'leave') => {
     for (const cb of [...peerCbs]) cb(peer, ev);
@@ -267,6 +287,8 @@ export function createNostrTransport(opts: {
       clearInterval(pingTimer);
       clearInterval(sweepTimer);
       clearTimeout(replyTimer);
+      clearTimeout(probeTimer);
+      doc?.removeEventListener('visibilitychange', onVisibility);
       for (const r of relayStates) {
         clearTimeout(r.retryTimer);
         r.sub?.close();
