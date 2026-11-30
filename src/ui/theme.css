@@ -268,14 +268,21 @@ h2 {
 }
 
 .stats {
+  width: min(100%, 360px);
   border-collapse: collapse;
+  table-layout: fixed;
   margin: 8px auto;
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
+.stats tr {
+  display: table-row;
+}
 .stats th,
 .stats td {
-  padding: 4px 8px;
+  display: table-cell;
+  padding: 4px 4px;
+  width: 4.6em;
   text-align: center;
 }
 .stats th {
@@ -284,13 +291,13 @@ h2 {
 }
 .stats td:first-child,
 .stats th:first-child {
+  width: auto;
   text-align: left;
-  max-width: 40vw;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.stats tr.me td {
+.stats tr.stats-me td {
   color: var(--gold);
   font-weight: 600;
 }
