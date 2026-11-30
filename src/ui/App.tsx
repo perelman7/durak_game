@@ -5,7 +5,7 @@ import type { RoomSession } from '../room/session';
 import { setName } from '../room/storage';
 import { NetDebug } from './NetDebug';
 import { watchResume } from './resume';
-import { bootRoom, hasSeat as savedSeat } from './roomBoot';
+import { bootRoom, lastRoom as savedLastRoom, rememberRoom as saveLastRoom, hasSeat as savedSeat } from './roomBoot';
 import { CreateRoom } from './screens/CreateRoom';
 import { Denied } from './screens/Denied';
 import { Home } from './screens/Home';
@@ -38,14 +38,23 @@ interface AppProps {
   hasSeat?: (roomId: string) => boolean;
   /** Подписка на «вкладка вернулась» (iOS обрывает связь в фоне). */
   onResume?: (cb: () => void) => () => void;
+  /** Последняя комната (кнопка «Вернуться в игру»). */
+  lastRoom?: () => string | null;
+  rememberRoom?: (roomId: string) => void;
 }
 
-export function App({ boot = bootRoom, hasSeat = savedSeat, onResume = watchResume }: AppProps = {}) {
+export function App({
+  boot = bootRoom,
+  hasSeat = savedSeat,
+  onResume = watchResume,
+  lastRoom = savedLastRoom,
+  rememberRoom = saveLastRoom,
+}: AppProps = {}) {
   if (new URLSearchParams(location.search).get('debug') === 'net') return <NetDebug />;
-  return <Rooms boot={boot} hasSeat={hasSeat} onResume={onResume} />;
+  return <Rooms boot={boot} hasSeat={hasSeat} onResume={onResume} lastRoom={lastRoom} rememberRoom={rememberRoom} />;
 }
 
-function Rooms({ boot, hasSeat, onResume }: Required<AppProps>) {
+function Rooms({ boot, hasSeat, onResume, lastRoom, rememberRoom }: Required<AppProps>) {
   const roomId = useHashRoom();
   const [create, setCreate] = useState<'form' | GameConfig | null>(null);
   const [active, setActive] = useState<{ roomId: string; session: RoomSession } | null>(null);
@@ -74,13 +83,14 @@ function Rooms({ boot, hasSeat, onResume }: Required<AppProps>) {
         }
         setActive({ roomId: id, session });
         setCreate(null);
+        rememberRoom(id);
       } catch {
         setError('Не удалось подключиться');
       } finally {
         setBusy(false);
       }
     },
-    [boot],
+    [boot, rememberRoom],
   );
 
   // Возврат на вкладку: старая связь, скорее всего, мертва — закрываем сессию и входим заново.
@@ -151,6 +161,8 @@ function Rooms({ boot, hasSeat, onResume }: Required<AppProps>) {
     setActive(null);
     setCreate(null);
     setError(null);
+    // Чтобы «Вернуться в игру» снова вошло в ту же комнату по сохранённому месту.
+    rejoined.current = null;
     location.hash = '';
   }, [active]);
 
@@ -164,15 +176,15 @@ function Rooms({ boot, hasSeat, onResume }: Required<AppProps>) {
     if (snap.view) {
       return (
         <>
-          <Table key={active.roomId} session={active.session} snapshot={snap} />
-          {snap.view.phase === 'finished' && <GameOver session={active.session} snapshot={snap} />}
+          <Table key={active.roomId} session={active.session} snapshot={snap} onMenu={goHome} />
+          {snap.view.phase === 'finished' && <GameOver session={active.session} snapshot={snap} onMenu={goHome} />}
           {banner}
         </>
       );
     }
     return (
       <>
-        <Lobby session={active.session} snapshot={snap} />
+        <Lobby session={active.session} snapshot={snap} onMenu={goHome} />
         {banner}
       </>
     );
@@ -199,5 +211,6 @@ function Rooms({ boot, hasSeat, onResume }: Required<AppProps>) {
   }
 
   if (create === 'form') return <CreateRoom onNext={setCreate} onBack={() => setCreate(null)} />;
-  return <Home onCreate={() => setCreate('form')} />;
+  const last = lastRoom();
+  return <Home onCreate={() => setCreate('form')} resumeRoom={last && hasSeat(last) ? last : null} />;
 }

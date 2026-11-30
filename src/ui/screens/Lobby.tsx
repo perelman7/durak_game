@@ -3,6 +3,7 @@ import type { GameConfig } from '../../game/types';
 import { roomLink } from '../../net/roomId';
 import type { PathKind } from '../../room/protocol';
 import type { RoomSession, RoomSnapshot } from '../../room/session';
+import { MenuButton } from '../MenuButton';
 
 const PATH_TEXT: Record<Exclude<PathKind, null>, string> = {
   self: 'вы',
@@ -14,13 +15,15 @@ export function configLine(c: GameConfig): string {
   return `${c.deckSize} карт · до ${c.maxPlayers} игроков · ${c.mode === 'podkidnoy' ? 'подкидной' : 'переводной'}`;
 }
 
-export function Lobby({ session, snapshot }: { session: RoomSession; snapshot: RoomSnapshot }) {
+export function Lobby({ session, snapshot, onMenu }: { session: RoomSession; snapshot: RoomSnapshot; onMenu?: () => void }) {
   const [copied, setCopied] = useState(false);
   const { lobby } = snapshot;
+  const menu = onMenu && <MenuButton onLeave={onMenu} className="corner" />;
 
   if (!lobby || !snapshot.hostOnline) {
     return (
       <main className="screen">
+        {menu}
         <h2>Ищем ведущего…</h2>
         <p className="muted">Ведущий должен быть на странице комнаты</p>
       </main>
@@ -45,6 +48,7 @@ export function Lobby({ session, snapshot }: { session: RoomSession; snapshot: R
 
   return (
     <main className="screen">
+      {menu}
       <div className="panel">
         <span className="muted">Комната</span>
         <div className="room-id">{lobby.roomId}</div>

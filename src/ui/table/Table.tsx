@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { cardId } from '../../game/cards';
 import type { ActionError } from '../../game/types';
 import type { RoomSession, RoomSnapshot } from '../../room/session';
+import { MenuButton } from '../MenuButton';
 import { attackOk, buttonsFor, playableCards, transferOk, type UiButton } from './actions';
 import { ActionBar } from './ActionBar';
 import { AnchorCtx, makeAnchors } from './anchors';
@@ -31,15 +32,21 @@ const ERRORS: Record<ActionError, string> = {
 };
 const TOAST_MS = 1500;
 
-export function Table({ session, snapshot }: { session: RoomSession; snapshot: RoomSnapshot }) {
+interface TableProps {
+  session: RoomSession;
+  snapshot: RoomSnapshot;
+  onMenu?: () => void;
+}
+
+export function Table(props: TableProps) {
   return (
     <MotionConfig reducedMotion="user">
-      <TableInner session={session} snapshot={snapshot} />
+      <TableInner {...props} />
     </MotionConfig>
   );
 }
 
-function TableInner({ session, snapshot }: { session: RoomSession; snapshot: RoomSnapshot }) {
+function TableInner({ session, snapshot, onMenu }: TableProps) {
   const view = snapshot.view!;
   const me = view.me;
   const anchors = useMemo(makeAnchors, []);
@@ -241,6 +248,7 @@ function TableInner({ session, snapshot }: { session: RoomSession; snapshot: Roo
     <AnchorCtx.Provider value={anchors}>
       <FlightCtx.Provider value={sources}>
       <div className="table-root" ref={rootRef} data-testid="table" data-first-move={view.firstMove ? view.firstMove.player : undefined}>
+        {onMenu && <MenuButton onLeave={onMenu} className="corner" />}
         <div className="opponents">
           {view.players
             .filter((p) => p.id !== me)

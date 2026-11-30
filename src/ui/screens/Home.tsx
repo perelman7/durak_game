@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { normalizeRoomId } from '../../net/roomId';
 
-export function Home({ onCreate }: { onCreate: () => void }) {
+export function Home({ onCreate, resumeRoom = null }: { onCreate: () => void; resumeRoom?: string | null }) {
   const [joining, setJoining] = useState(false);
   const [value, setValue] = useState('');
   const [bad, setBad] = useState(false);
@@ -20,7 +20,12 @@ export function Home({ onCreate }: { onCreate: () => void }) {
     <main className="screen">
       <h1>Дурак</h1>
       <div className="stack">
-        <button className="btn primary" onClick={onCreate}>
+        {resumeRoom && (
+          <button className="btn primary" onClick={() => (location.hash = '#room=' + resumeRoom)}>
+            Вернуться в игру
+          </button>
+        )}
+        <button className={'btn' + (resumeRoom ? '' : ' primary')} onClick={onCreate}>
           Создать комнату
         </button>
         <button className="btn" onClick={() => setJoining((j) => !j)} aria-expanded={joining}>

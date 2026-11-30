@@ -239,3 +239,30 @@ h2 {
   color: var(--gold);
   font-weight: 600;
 }
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.55);
+}
+.panel.modal {
+  text-align: center;
+  background: #12301f;
+}
+.panel.modal .stack {
+  margin: 0 auto;
+}
+
+.menu-btn.corner {
+  position: fixed;
+  top: max(8px, env(safe-area-inset-top));
+  left: max(8px, env(safe-area-inset-left));
+  z-index: 40;
+  padding: 6px 12px;
+  font-size: 14px;
+  min-height: 0;
+}

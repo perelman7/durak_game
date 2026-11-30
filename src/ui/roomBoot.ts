@@ -4,7 +4,7 @@ import { ReliableChannel } from '../net/reliable';
 import { createClient } from '../room/client';
 import { createHost } from '../room/host';
 import type { RoomSession } from '../room/session';
-import { createIdentity, getIdentity, loadHostSnapshot } from '../room/storage';
+import { createIdentity, getIdentity, getLastRoom, loadHostSnapshot, setLastRoom } from '../room/storage';
 
 const DEFAULT_CONFIG: GameConfig = { deckSize: 36, maxPlayers: 4, mode: 'podkidnoy' };
 
@@ -19,6 +19,15 @@ function seatStorage(): Storage | undefined {
 /** Есть ли у этого браузера место в комнате (перезагрузка вкладки) — тогда вход без ввода имени. */
 export function hasSeat(roomId: string): boolean {
   return getIdentity(roomId, seatStorage()) !== null;
+}
+
+/** Последняя комната этого браузера (вкладки — в режиме local). */
+export function lastRoom(): string | null {
+  return getLastRoom(seatStorage());
+}
+
+export function rememberRoom(roomId: string): void {
+  setLastRoom(roomId, seatStorage());
 }
 
 export async function bootRoom(roomId: string, name: string, createConfig: GameConfig | null): Promise<RoomSession> {

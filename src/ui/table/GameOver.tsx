@@ -1,7 +1,7 @@
 import { motion } from 'motion/react';
 import type { RoomSession, RoomSnapshot } from '../../room/session';
 
-export function GameOver({ session, snapshot }: { session: RoomSession; snapshot: RoomSnapshot }) {
+export function GameOver({ session, snapshot, onMenu }: { session: RoomSession; snapshot: RoomSnapshot; onMenu?: () => void }) {
   const view = snapshot.view;
   if (!view) return null;
   const nameOf = (id: string) => snapshot.lobby?.players.find((p) => p.id === id)?.name ?? 'Игрок';
@@ -29,6 +29,11 @@ export function GameOver({ session, snapshot }: { session: RoomSession; snapshot
           </button>
         ) : (
           <p className="muted">Ждём ведущего…</p>
+        )}
+        {onMenu && (
+          <button className="btn" onClick={onMenu}>
+            В меню
+          </button>
         )}
       </motion.div>
     </div>

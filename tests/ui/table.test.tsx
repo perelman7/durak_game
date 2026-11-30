@@ -94,6 +94,18 @@ describe('Table', () => {
     expect(screen.queryByText(/ходит первым/)).toBeNull();
   });
 
+  it('menu button asks before leaving', () => {
+    const onMenu = vi.fn();
+    const snap = snapOf(viewFor(stateFrom(spec), 'a'));
+    render(<Table session={fakeSession(snap)} snapshot={snap} onMenu={onMenu} />);
+    act(() => screen.getByRole('button', { name: 'Меню' }).click());
+    act(() => screen.getByRole('button', { name: 'Остаться' }).click());
+    expect(onMenu).not.toHaveBeenCalled();
+    act(() => screen.getByRole('button', { name: 'Меню' }).click());
+    act(() => screen.getByRole('button', { name: 'Выйти' }).click());
+    expect(onMenu).toHaveBeenCalledOnce();
+  });
+
   it('defender sees «Беру»', () => {
     renderTable(viewFor(stateFrom(spec), 'b'));
     expect(screen.getByRole('button', { name: 'Беру' })).toBeTruthy();
@@ -122,6 +134,14 @@ describe('GameOver', () => {
     expect(screen.getByText('Вы — дурак!')).toBeTruthy();
     expect(screen.getByText('⚠ колода подтасована')).toBeTruthy();
     expect(screen.getByText('Ждём ведущего…')).toBeTruthy();
+  });
+
+  it('«В меню» from game over', () => {
+    const onMenu = vi.fn();
+    const snap = snapOf(finished('b', 'b'));
+    render(<GameOver session={fakeSession(snap)} snapshot={snap} onMenu={onMenu} />);
+    screen.getByRole('button', { name: 'В меню' }).click();
+    expect(onMenu).toHaveBeenCalledOnce();
   });
 
   it('draw', () => {

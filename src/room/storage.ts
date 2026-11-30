@@ -59,6 +59,17 @@ export function setName(name: string, s?: Storage): void {
   write(NAME_KEY, name, s);
 }
 
+const LAST_KEY = 'durak:last';
+
+/** Последняя комната, в которую входили (кнопка «Вернуться в игру» на главной). */
+export function getLastRoom(s?: Storage): string | null {
+  return read(LAST_KEY, s);
+}
+
+export function setLastRoom(roomId: string, s?: Storage): void {
+  write(LAST_KEY, roomId, s);
+}
+
 export function getIdentity(roomId: string, s?: Storage): Identity | null {
   const v = readJson(idKey(roomId), s) as Partial<Identity> | null;
   if (!v || typeof v.playerId !== 'string' || typeof v.token !== 'string' || typeof v.isHost !== 'boolean') {

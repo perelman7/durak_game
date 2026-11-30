@@ -245,6 +245,47 @@ describe('app routing', () => {
     }
   });
 
+  it('menu from lobby → home → resume last room without name entry', async () => {
+    const s1 = fakeSession(hostSnap([player('h', true, 'self')]));
+    const s2 = fakeSession(hostSnap([player('h', true, 'self')]));
+    const boot = vi.fn().mockResolvedValueOnce(s1).mockResolvedValueOnce(s2);
+    location.hash = '#room=abcd-efgh-jk';
+    await act(async () => {
+      render(<App boot={boot} hasSeat={(id) => id === 'abcd-efgh-jk'} />);
+    });
+    expect(boot).toHaveBeenCalledTimes(1);
+
+    // «Остаться» — ничего не меняется
+    fireEvent.click(screen.getByRole('button', { name: 'Меню' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Остаться' }));
+    expect(s1.close).not.toHaveBeenCalled();
+    expect(location.hash).toBe('#room=abcd-efgh-jk');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Меню' }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Выйти' }));
+    });
+    expect(s1.close).toHaveBeenCalledOnce();
+    expect(location.hash).toBe('');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Вернуться в игру' }));
+      await new Promise((r) => setTimeout(r, 0)); // hashchange в jsdom — отдельной задачей
+    });
+    expect(boot).toHaveBeenCalledTimes(2);
+    expect(boot).toHaveBeenLastCalledWith('abcd-efgh-jk', '', null);
+    expect(screen.getByText('abcd-efgh-jk')).toBeTruthy();
+  });
+
+  it('no resume button when last room has no seat', async () => {
+    localStorage.setItem('durak:last', 'abcd-efgh-jk');
+    render(<App hasSeat={() => false} />);
+    expect(screen.queryByRole('button', { name: 'Вернуться в игру' })).toBeNull();
+    cleanup();
+    render(<App hasSeat={() => true} />);
+    expect(screen.getByRole('button', { name: 'Вернуться в игру' })).toBeTruthy();
+    localStorage.removeItem('durak:last');
+  });
+
   it('create flow makes room id after name', async () => {
     const s = fakeSession(hostSnap([player('h', true, 'self')]));
     const boot = vi.fn(async () => s);
