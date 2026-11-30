@@ -12,6 +12,7 @@ export interface RelayEvent {
   tags: string[][];
   id?: string;
   pubkey?: string;
+  created_at?: number;
 }
 
 export interface RelayPool {
@@ -127,6 +128,9 @@ export function createNostrTransport(opts: {
       (ev) => {
         if (closed) return;
         if (ev.pubkey === pubkey) {
+          // Живым считаем только свежее эхо: старое событие, отданное заново, о связи не говорит.
+          const ageMs = Date.now() - (ev.created_at ?? 0) * 1000;
+          if (ageMs > STALL_MS) return;
           r.aliveAt = r.echoAt = Date.now();
           r.attempt = 0;
           return; // свои события обрабатывать не нужно

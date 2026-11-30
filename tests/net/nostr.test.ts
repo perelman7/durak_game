@@ -283,6 +283,18 @@ describe('nostr transport', () => {
       expect(pool.closed.filter((x) => x.relay === R1)).toEqual([]);
     });
 
+    it('stale own echo does not count as liveness', async () => {
+      const { pool } = await start(['a']);
+      const old = pool.published[0]!;
+      pool.stalled.add(R2);
+      // R2 «отвечает» только старым событием, отданным заново.
+      for (let i = 0; i < 2 * STALL_MS / 1000 + 5 && pool.closed.length === 0; i++) {
+        for (const s of [...pool.subs]) if (s.relays.includes(R2)) s.onEvent(old);
+        await advance(1000);
+      }
+      expect(pool.closed.map((c) => c.relay)).toEqual([R2]);
+    });
+
     it('healthy relay untouched', async () => {
       const { pool, ts } = await start(['a']);
       await advance(60_000);
