@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addResult, sanitizeStats, sortedStats } from '../../src/room/stats';
+import { addResult, MAX_STATS_PLAYERS, sanitizeStats, sortedStats } from '../../src/room/stats';
 
 const names = { a: 'Аня', b: 'Борис', c: 'Вера' };
 
@@ -39,6 +39,21 @@ describe('stats', () => {
     expect(s.a).toEqual({ name: 'Аня', played: 3, wins: 0, fools: 0, draws: 2 });
     expect(s.c!.name).toBe('Игрок');
     expect(s.c!.played).toBeLessThanOrEqual(1e6);
+  });
+
+  it('dangerous keys rejected, size capped', () => {
+    const raw = JSON.parse('{"__proto__":{"name":"x","played":1},"constructor":{"played":1},"ok":{"played":1}}');
+    const s = sanitizeStats(raw);
+    expect(Object.keys(s)).toEqual(['ok']);
+    expect(({} as Record<string, unknown>).name).toBeUndefined();
+    expect(Object.keys(addResult({}, ['__proto__', 'a'], 'a', {}))).toEqual(['a']);
+
+    const many = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`p${i}`, { played: i }]));
+    expect(Object.keys(sanitizeStats(many))).toHaveLength(MAX_STATS_PLAYERS);
+    const grown = addResult(sanitizeStats(many), ['new1', 'new2'], 'new1', {});
+    expect(Object.keys(grown)).toHaveLength(MAX_STATS_PLAYERS);
+    expect(grown.new1!.fools).toBe(1);
+    expect(grown.new2!.wins).toBe(1);
   });
 
   it('sorted by wins, then fewer fools', () => {
