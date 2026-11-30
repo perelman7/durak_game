@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addResult, MAX_STATS_PLAYERS, sanitizeStats, sortedStats } from '../../src/room/stats';
+import { addResult, MAX_GAMES, MAX_STATS_PLAYERS, sanitizeStats, sortedStats } from '../../src/room/stats';
 
 const names = { a: 'Аня', b: 'Борис', c: 'Вера' };
 
@@ -54,6 +54,27 @@ describe('stats', () => {
     expect(Object.keys(grown)).toHaveLength(MAX_STATS_PLAYERS);
     expect(grown.new1!.fools).toBe(1);
     expect(grown.new2!.wins).toBe(1);
+  });
+
+  it('limits: 6 players, 1024 games', () => {
+    expect(MAX_STATS_PLAYERS).toBe(6);
+    expect(MAX_GAMES).toBe(1024);
+
+    const many = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`p${i}`, { played: i + 1, wins: i + 1 }]));
+    const six = sanitizeStats(many);
+    expect(Object.keys(six)).toHaveLength(6);
+
+    // новый игрок вытесняет сыгравшего меньше всех
+    const base = sanitizeStats(Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`p${n}`, { played: n * 10, wins: n * 10 }])));
+    const next = addResult(base, ['p6', 'new'], 'new', {});
+    expect(Object.keys(next).sort()).toEqual(['new', 'p2', 'p3', 'p4', 'p5', 'p6']);
+
+    // после 1024 партий счёт замирает
+    const full = sanitizeStats({ a: { name: 'Аня', played: 5000, wins: 1000, fools: 24, draws: 0 }, b: { played: 3 } });
+    expect(full.a).toEqual({ name: 'Аня', played: 1024, wins: 1000, fools: 24, draws: 0 });
+    const after = addResult(full, ['a', 'b'], 'a', {});
+    expect(after.a).toEqual(full.a);
+    expect(after.b!.played).toBe(4);
   });
 
   it('sorted by wins, then fewer fools', () => {

@@ -1,4 +1,4 @@
-import type { PlayerId } from '../game/types';
+import type { GameConfig, PlayerId } from '../game/types';
 
 export interface PlayerStats {
   name: string;
@@ -11,9 +11,12 @@ export interface PlayerStats {
 
 export type RoomStats = Record<PlayerId, PlayerStats>;
 
-const MAX_COUNT = 1_000_000;
-/** Сколько игроков помнит статистика комнаты (защита от раздувания снимка и сообщений). */
-export const MAX_STATS_PLAYERS = 32;
+/** Сколько партий учитывается на игрока; дальше его счёт замирает. */
+export const MAX_GAMES = 1024;
+/** Сколько игроков помнит статистика комнаты — максимум игроков, который можно выбрать при создании. */
+export const MAX_STATS_PLAYERS: GameConfig['maxPlayers'] = 6;
+/** Сколько записей разбираем из чужих данных, прежде чем обрезать до MAX_STATS_PLAYERS. */
+const MAX_PARSE = 64;
 const MAX_NAME = 40;
 const PLAYER_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const validId = (id: string) => PLAYER_ID_RE.test(id) && !(id in Object.prototype);
@@ -40,6 +43,7 @@ export function addResult(
   for (const id of players) {
     if (!validId(id)) continue;
     const prev = out[id] ?? { name: '', played: 0, wins: 0, fools: 0, draws: 0 };
+    if (prev.played >= MAX_GAMES) continue;
     out[id] = {
       name: names[id] || prev.name || 'Игрок',
       played: prev.played + 1,
@@ -52,20 +56,20 @@ export function addResult(
 }
 
 const count = (v: unknown): number =>
-  typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(Math.floor(v), MAX_COUNT) : 0;
+  typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(Math.floor(v), MAX_GAMES) : 0;
 
 /** Статистика пришла от ведущего (или из снимка) — форму не доверяем. */
 export function sanitizeStats(raw: unknown): RoomStats {
   const out: RoomStats = {};
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return out;
   for (const [id, v] of Object.entries(raw)) {
-    if (Object.keys(out).length >= MAX_STATS_PLAYERS) break;
+    if (Object.keys(out).length >= MAX_PARSE) break;
     if (!validId(id) || typeof v !== 'object' || v === null) continue;
     const r = v as Record<string, unknown>;
     const name = typeof r.name === 'string' && r.name.trim() ? r.name.trim().slice(0, MAX_NAME) : 'Игрок';
     out[id] = { name, played: count(r.played), wins: count(r.wins), fools: count(r.fools), draws: count(r.draws) };
   }
-  return out;
+  return cap(out);
 }
 
 /** Для таблицы: больше побед выше, при равенстве — меньше раз дураком. */
